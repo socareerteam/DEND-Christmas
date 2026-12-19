@@ -71,7 +71,21 @@ npx wrangler pages dev ../app/public --port 8788   # 웹앱 → http://localhost
 npm run test:qa                                     # QA 자동 테스트
 ```
 
-## 최초 1회 세팅 (socareer team 계정)
+## 가장 빠른 세팅 (CLI 없이 GitHub만으로)
+
+1. Cloudflare 대시보드 → My Profile → API Tokens → Create Token → "Edit Cloudflare Workers" 템플릿 + 권한 추가(D1 Edit, Cloudflare Pages Edit) → 계정 `socareer team` 선택
+2. GitHub 저장소 → Settings → Secrets and variables → Actions → New repository secret
+   - `CLOUDFLARE_API_TOKEN` = 1에서 만든 토큰
+   - `CLOUDFLARE_ACCOUNT_ID` = `ce62f0b07a62b4fc53cf60170e5ec6ed`
+   - `ADMIN_SECRET` = 운영진 키 (길고 추측하기 어려운 문자열)
+   - (선택) `PRESENTER_SECRET`, `NOTION_TOKEN`, `NOTION_SCORE_DB_ID`, `NOTION_LOG_DB_ID`
+3. Actions 탭 → Deploy → Run workflow (이후로는 `main` 푸시마다 자동)
+4. `https://dend-xmas-app.pages.dev/admin` 접속 → 팀·아바타·링크 탭 → 1~6팀 **재발급** → 표시된 URL 6줄을 노션 팀 페이지에 임베드
+5. 정답지 탭에서 정답 입력
+
+> 저장소가 **Public**입니다. 정답·토큰·키는 절대 커밋하지 마세요. (정답은 `/admin`에서만 입력)
+
+## 최초 1회 세팅 — CLI 방식 (socareer team 계정)
 
 ### 1) Secrets 등록
 ```bash
