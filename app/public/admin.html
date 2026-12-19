@@ -90,12 +90,13 @@
             <b>1R 문항</b>
             <select id="qSel" class="small-input" style="width:90px"></select>
             <button class="btn small" id="openQ">▶ 문항 열기</button>
-            <button class="btn small red" id="lockQ">🔒 마감 & 정답 공개</button>
+          </div>
+          <div class="row wrap-row" style="margin-bottom:8px">
+            <button class="btn red" id="lockQ">🔒 마감 & 정답 공개</button>
+            <span class="muted" id="lockHint">현재 라운드 기준 (1R=선택 문항 · 2R/3R=라운드 전체)</span>
           </div>
           <div id="revealBox"></div>
           <div class="row wrap-row" style="margin:8px 0">
-            <button class="btn small ghost" data-lock="aurora">2R 마감</button>
-            <button class="btn small ghost" data-lock="santa">3R 마감</button>
             <button class="btn small ghost" id="pauseBtn">⏸ 제출 일시정지</button>
           </div>
           <div class="row wrap-row" style="margin:8px 0">
@@ -362,12 +363,20 @@ function renderPlay() {
 
 /* ---------- 진행 버튼 ---------- */
 $('openQ').onclick = () => act(() => control({ action: 'openQuestion', item_key: $('qSel').value }), `${$('qSel').value.toUpperCase()} 열림`);
+function showReveal(r) {
+  if (!r || !r.submissions) return;
+  const title = r.item_key ? `${r.item_key.toUpperCase()}` : RN[r.round];
+  $('revealBox').innerHTML = `<div class="reveal">🔒 ${esc(title)} 정답: <b>${esc(r.reveal ?? '-')}</b> · 정답 팀: ${r.correctTeams.map(esc).join(', ') || '없음'}
+    <div style="margin-top:6px;font-weight:400">${r.submissions.map((x) => `${x.answer == null ? '—' : x.correct ? '✅' : '❌'} ${esc(x.name)}: ${x.answer == null ? '미제출' : esc(x.answer)}`).join(' · ')}</div></div>`;
+}
 $('lockQ').onclick = async () => {
-  const r = await act(() => control({ action: 'lockQuestion', item_key: $('qSel').value }), '마감 완료');
-  if (r) $('revealBox').innerHTML = `<div class="reveal">🔒 ${esc(r.item_key.toUpperCase())} 정답: <b>${esc(r.reveal ?? '-')}</b> · 정답 팀: ${r.correctTeams.map(esc).join(', ') || '없음'}
-    <div style="margin-top:6px;font-weight:400">${(r.submissions || []).map((x) => `${x.answer == null ? '—' : x.correct ? '✅' : '❌'} ${esc(x.name)}: ${x.answer == null ? '미제출' : esc(x.answer)}`).join(' · ')}</div></div>`;
+  const round = D?.state?.activeRound;
+  if (!['reindeer', 'aurora', 'santa'].includes(round)) return toast('1R·2R·3R 진행 중에만 마감할 수 있습니다');
+  const label = round === 'reindeer' ? `1R ${$('qSel').value.toUpperCase()}` : RN[round];
+  if (round !== 'reindeer' && !(await ask(`${label}을(를) 마감하고 팀 화면에 정답을 공개할까요?`))) return;
+  const r = await act(() => control({ action: 'lockAndReveal', round, item_key: round === 'reindeer' ? $('qSel').value : undefined }), `${label} 마감 & 정답 공개`);
+  showReveal(r);
 };
-document.querySelectorAll('[data-lock]').forEach((b) => b.onclick = async () => (await ask(`${RN[b.dataset.lock]} 전체를 마감할까요?`)) && act(() => control({ action: 'lockRound', round: b.dataset.lock }), '라운드 마감'));
 $('pauseBtn').onclick = () => act(() => control({ action: 'setSubmissionsOpen', open: !D.state.submissionsOpen }));
 $('setDl').onclick = () => act(() => control({ action: 'setDeadline', minutes: Number($('minInput').value) }), '카운트다운 시작');
 $('clearDl').onclick = () => act(() => control({ action: 'setDeadline', deadlineAt: null }), '카운트다운 해제');
@@ -408,7 +417,7 @@ function renderR1() {
 }
 $('r1Open').onclick = () => act(() => control({ action: 'openQuestion', item_key: $('r1Sel').value }), `${$('r1Sel').value.toUpperCase()} 열림`);
 $('r1Lock').onclick = async () => {
-  const r = await act(() => control({ action: 'lockQuestion', item_key: $('r1Sel').value }), '마감 완료');
+  const r = await act(() => control({ action: 'lockAndReveal', round: 'reindeer', item_key: $('r1Sel').value }), '마감 & 정답 공개');
   if (r) $('r1Reveal').innerHTML = `<div class="reveal">🔒 ${esc(r.item_key.toUpperCase())} 정답: <b>${esc(r.reveal ?? '-')}</b>
     <div style="margin-top:6px;font-weight:400">${(r.submissions || []).map((x) => `${x.answer == null ? '—' : x.correct ? '✅' : '❌'} ${esc(x.name)}: ${x.answer == null ? '미제출' : esc(x.answer)}`).join(' · ')}</div></div>`;
 };

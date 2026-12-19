@@ -51,7 +51,7 @@
       <button class="btn green" id="s-btn">정답 제출</button>
     </div>
     <div class="feedback" id="s-fb"></div>
-    <a id="s-hideout" class="btn red block center hidden" target="_blank" rel="noopener noreferrer" style="text-decoration:none;margin-top:10px">🎁 은신처로 이동 →</a>
+    <a id="s-hideout" class="btn red block center hidden" style="text-decoration:none;margin-top:10px">🎁 은신처로 이동 →</a>
   </section>
 
   <!-- 종료 -->
@@ -128,7 +128,8 @@ function renderReindeer() {
   const q = S.reindeer.find((x) => x.key === qKey);
   if (qKey !== lastQ) { $('r-input').value = ''; $('r-fb').textContent = ''; lastQ = qKey; }
   $('r-q').textContent = qKey ? `문항 ${qKey.toUpperCase()}` : '문항 -';
-  const locked = !q || q.locked || !q.opened || !S.state.submissionsOpen;
+  const timeUp = !!S.state.timeUp;
+  const locked = !q || q.locked || !q.opened || !S.state.submissionsOpen || timeUp;
   $('r-input').disabled = locked;
   $('r-btn').disabled = locked;
   const fb = $('r-fb');
@@ -136,7 +137,12 @@ function renderReindeer() {
   else if (q.locked) {
     $('r-btn').textContent = '🔒 마감됨';
     fb.className = 'feedback ' + (q.correct ? 'fb-ok' : 'fb-bad');
-    fb.textContent = q.myAnswer == null ? '🔒 마감됨 · 제출하지 않았습니다' : q.correct ? `🎉 정답! (제출: ${q.myAnswer})` : `❌ 아쉬워요 (제출: ${q.myAnswer})`;
+    const mine = q.myAnswer == null ? '🔒 마감됨 · 제출하지 않았습니다' : q.correct ? `🎉 정답! (제출: ${q.myAnswer})` : `❌ 아쉬워요 (제출: ${q.myAnswer})`;
+    fb.innerHTML = `${esc(mine)}${q.answer != null ? `<div class="reveal-line">📢 정답: <b>${esc(q.answer)}</b></div>` : ''}`;
+  } else if (timeUp) {
+    $('r-btn').textContent = '⏰ 시간 종료';
+    fb.className = 'feedback fb-info';
+    fb.textContent = q.myAnswer != null ? `⏰ 시간 종료 · 제출 답안: ${q.myAnswer} (정답 공개를 기다려 주세요)` : '⏰ 시간 종료 · 제출이 마감되었습니다';
   } else {
     $('r-btn').textContent = '제출하기';
     if (!S.state.submissionsOpen) { fb.className = 'feedback fb-info'; fb.textContent = '⏸ 운영진이 제출을 잠시 멈췄습니다'; }
@@ -156,7 +162,7 @@ async function submitReindeer() {
     await api('/api/submit/reindeer', { method: 'POST', token, body: { item_key: S.state.activeQuestion, answer } });
     toast('📨 제출되었습니다');
   } catch (e) {
-    toast(e.code === 'LOCKED' ? '🔒 이미 마감된 문항입니다' : e.message);
+    toast(e.code === 'TIME_UP' ? '⏰ 시간이 끝나 제출할 수 없습니다' : e.code === 'LOCKED' ? '🔒 이미 마감된 문항입니다' : e.message);
   }
   poller.now();
 }
@@ -166,14 +172,17 @@ function renderAurora() {
   show('aurora');
   const a = S.aurora;
   const fb = $('a-fb');
+  const reveal = a.answer != null ? `<div class="reveal-line">📢 정답: <b>${esc(a.answer)}</b></div>` : '';
   if (a.solved) {
     $('a-form').classList.add('hidden');
-    fb.className = 'feedback fb-ok'; fb.innerHTML = `🎉 임무 성공! <b>(${a.rank}등)</b>`;
+    fb.className = 'feedback fb-ok'; fb.innerHTML = `🎉 임무 성공! <b>(${a.rank}등)</b>${reveal}`;
   } else {
     $('a-form').classList.remove('hidden');
-    const closed = a.locked || !a.opened || !S.state.submissionsOpen;
+    const timeUp = !!S.state.timeUp;
+    const closed = a.locked || !a.opened || !S.state.submissionsOpen || timeUp;
     $('a-input').disabled = closed; $('a-btn').disabled = closed;
-    if (a.locked) { fb.className = 'feedback fb-info'; fb.textContent = '🔒 2R이 마감되었습니다'; }
+    if (a.locked) { $('a-form').classList.add('hidden'); fb.className = 'feedback fb-info'; fb.innerHTML = `🔒 2R이 마감되었습니다${reveal}`; }
+    else if (timeUp) { fb.className = 'feedback fb-info'; fb.textContent = '⏰ 시간 종료 · 제출이 마감되었습니다'; }
     else if (!a.opened) { fb.className = 'feedback fb-info'; fb.textContent = '라운드가 곧 열립니다'; }
   }
 }
@@ -186,7 +195,7 @@ async function submitAurora() {
     const r = await api('/api/submit/aurora', { method: 'POST', token, body: { answer } });
     if (r.correct) { fb.className = 'feedback fb-ok'; fb.innerHTML = `🎉 임무 성공! <b>(${r.rank}등)</b>`; }
     else { fb.className = 'feedback fb-bad'; fb.textContent = '❌ 재분석 필요! 다시 추리해 보세요'; $('a-input').select(); }
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(e.code === 'TIME_UP' ? '⏰ 시간이 끝나 제출할 수 없습니다' : e.code === 'LOCKED' ? '🔒 마감된 라운드입니다' : e.message); }
   $('a-btn').disabled = false;
   poller.now();
 }
@@ -199,27 +208,27 @@ function renderSanta() {
   const fb = $('s-fb');
   const link = $('s-hideout');
   link.href = hideoutUrl();
+  const reveal = s.answer != null ? `<div class="reveal-line">📢 정답: <b>${esc(s.answer)}</b></div>` : '';
   if (S.hideout.done) {
     $('s-form').classList.add('hidden'); link.classList.add('hidden');
     fb.className = 'feedback fb-ok'; fb.textContent = `🏆 은신처 도착 완료 · 전체 ${S.hideout.rank}등`;
   } else if (s.solved) {
     // 같은 팀 다른 팀원 화면: 정답이 확인되면 은신처 버튼 표시
     $('s-form').classList.add('hidden'); link.classList.remove('hidden');
-    if (!fb.dataset.moving) { fb.className = 'feedback fb-ok'; fb.textContent = '🎉 정답! 은신처가 열렸습니다'; }
+    if (!fb.dataset.moving) { fb.className = 'feedback fb-ok'; fb.innerHTML = `🎉 정답! 은신처가 열렸습니다${reveal}`; }
   } else {
     $('s-form').classList.remove('hidden'); link.classList.add('hidden');
-    const closed = s.locked || !s.opened || !S.state.submissionsOpen;
+    const timeUp = !!S.state.timeUp;
+    const closed = s.locked || !s.opened || !S.state.submissionsOpen || timeUp;
     $('s-input').disabled = closed; $('s-btn').disabled = closed;
-    if (s.locked) { fb.className = 'feedback fb-info'; fb.textContent = '🔒 3R이 마감되었습니다'; }
+    if (s.locked) { $('s-form').classList.add('hidden'); fb.className = 'feedback fb-info'; fb.innerHTML = `🔒 3R이 마감되었습니다${reveal}`; }
+    else if (timeUp) { fb.className = 'feedback fb-info'; fb.textContent = '⏰ 시간 종료 · 제출이 마감되었습니다'; }
     else if (!s.opened) { fb.className = 'feedback fb-info'; fb.textContent = '라운드가 곧 열립니다'; }
   }
 }
 function goHideout() {
-  // 새 탭으로 열고, 기기가 막으면 이 화면에서 이동
-  const url = hideoutUrl();
-  let w = null;
-  try { w = window.open(url, '_blank'); } catch { w = null; }
-  if (w) { try { w.opener = null; } catch { /* */ } } else { location.href = url; }
+  // 같은 창(노션 임베드 칸 그대로)에서 은신처로 이동
+  location.href = hideoutUrl();
 }
 async function submitSanta() {
   const answer = $('s-input').value.trim();
@@ -238,7 +247,7 @@ async function submitSanta() {
       fb.className = 'feedback fb-bad'; fb.textContent = '❌ 오답입니다! 다시 확인해 보세요';
       $('s-input').select();
     }
-  } catch (e) { toast(e.code === 'LOCKED' ? '🔒 마감된 라운드입니다' : e.message); }
+  } catch (e) { toast(e.code === 'TIME_UP' ? '⏰ 시간이 끝나 제출할 수 없습니다' : e.code === 'LOCKED' ? '🔒 마감된 라운드입니다' : e.message); }
   $('s-btn').disabled = false;
   poller.now();
 }
@@ -247,7 +256,7 @@ async function submitSanta() {
 setInterval(() => {
   const c = S && countdown(S.state.deadlineAt, clockOffset);
   $('deadline').classList.toggle('hidden', !c);
-  if (c) $('deadlineText').textContent = c.text;
+  if (c) $('deadlineText').textContent = S.state.timeUp || c.text === '00:00' ? '00:00 · 시간 종료 (제출 마감)' : c.text;
 }, 500);
 
 $('r-btn').onclick = submitReindeer;

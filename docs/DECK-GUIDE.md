@@ -24,7 +24,9 @@
 <!-- 슬라이드 A · 1R 순록 퀴즈 -->
 <button data-xmas="openRound" data-arg="reindeer">1R 시작</button>
 <button data-xmas="openQuestion" data-arg="q3">▶ Q3 열기</button>
-<button data-xmas="lockQuestion" data-arg="q3" data-reveal="#ans-q3" data-board="#board-q3">🔒 마감 & 6팀 답안 공개</button>
+<button data-xmas="lockAndReveal" data-arg="q3" data-reveal="#ans-q3" data-board="#board-q3">🔒 마감 & 정답 공개</button>
+<button data-xmas="lockAndReveal" data-arg="aurora" data-reveal="#ans-2r" data-board="#board-2r">🔒 2R 마감 & 정답 공개</button>
+<button data-xmas="lockAndReveal" data-arg="santa" data-reveal="#ans-3r" data-board="#board-3r">🔒 3R 마감 & 정답 공개</button>
 <div id="ans-q3"></div>     <!-- 마감 시 정답이 여기에 표시 -->
 <div id="board-q3"></div>   <!-- 마감 시 6팀 답안 + ✅ 정답 / ❌ 오답 / — 미제출 카드가 동시에 표시 -->
 
@@ -71,3 +73,8 @@ await XmasDeck.triggerSleigh('1R 순록 마을 종료');
 - 버튼이 실패하면 운영팀이 `/admin`에서 같은 동작(문항 열기·마감·썰매 출발)을 누르면 됩니다.
 - 임베드 화면이 안 뜨면 운영팀 기기의 `/admin` → **📽 비상 점수표**를 프로젝터로 띄웁니다.
 - 슬라이드를 파일(`file://`)로 열어도 동작합니다. 로컬 웹서버(`localhost`)로 열어도 됩니다.
+
+## 마감 & 정답 공개 (1R·2R·3R 공통)
+- `lockAndReveal` 하나로 통일했습니다. 누르는 즉시 제출이 막히고, 각 팀 [답안 제출 창]에 `📢 정답: …`이 표시됩니다.
+- `data-arg`: `q1`~`q11`(1R 문항) · `aurora`(2R) · `santa`(3R) · 비우면 현재 라운드 기준.
+- 타이머(`startTimer`)가 0이 되면 마감과 똑같이 제출이 막힙니다. 정답 공개는 마감 & 정답 공개 버튼을 눌렀을 때 됩니다.

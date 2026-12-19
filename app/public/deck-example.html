@@ -49,7 +49,7 @@
     <div class="ctrl">
       <b>진행 버튼</b>
       <button data-xmas="openQuestion" data-arg="q3">▶ Q3 열기</button>
-      <button class="red" data-xmas="lockQuestion" data-arg="q3" data-reveal="#ans-q3" data-board="#board-q3">🔒 문항 마감 & 6팀 답안 공개</button>
+      <button class="red" data-xmas="lockAndReveal" data-arg="q3" data-reveal="#ans-q3" data-board="#board-q3">🔒 마감 & 정답 공개</button>
       <span>정답:</span><span class="answer" id="ans-q3"></span>
     </div>
   </section>
@@ -60,8 +60,9 @@
     <div class="body" style="font-size:30px">라운드 시작 버튼을 누르면 참가자 [답안 제출 창]이 자동으로 바뀝니다.</div>
     <div class="ctrl">
       <button class="violet" data-xmas="openRound" data-arg="aurora">2R 오로라 시작</button>
-      <button data-xmas="lockRound" data-arg="aurora">2R 마감</button>
+      <button class="red" data-xmas="lockAndReveal" data-arg="aurora">🔒 2R 마감 & 정답 공개</button>
       <button class="green" data-xmas="openRound" data-arg="santa">3R 산타 마을 시작</button>
+      <button class="red" data-xmas="lockAndReveal" data-arg="santa">🔒 3R 마감 & 정답 공개</button>
       <button data-xmas="startTimer" data-arg="15">⏰ 15분 타이머</button>
       <button data-xmas="clearTimer">타이머 해제</button>
     </div>

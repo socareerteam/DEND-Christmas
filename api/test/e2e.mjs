@@ -128,6 +128,7 @@ async function main() {
   await admin.screenshot({ path: `${SHOTS}/04b-admin-r1-board.png`, fullPage: true });
   await admin.click('.tab[data-tab="play"]');
   ok(await waitText(t1, '#r-fb', '🎉'), '팀1 화면: 🎉 정답 표시');
+  ok(await waitText(t2, '#r-fb', '정답: 정답1'), '1R 마감 & 정답 공개 → 팀 화면에 정답 표시');
   ok(await waitText(t2, '#r-fb', '제출하지 않았습니다'), '팀2 화면: 미제출 · 마감됨');
   ok(await t1.locator('#r-input').isDisabled(), '마감 후 입력창 잠김');
   const lateApi = await api('/api/submit/reindeer', { method: 'POST', t: tokens[1], body: { item_key: 'q1', answer: '정답1' } });
@@ -148,6 +149,12 @@ async function main() {
   await t2.click('#a-btn');
   ok(await waitText(t2, '#a-fb', '2등'), '팀2 → 2등');
   await t1.screenshot({ path: `${SHOTS}/05-team-2r.png`, fullPage: true });
+  await admin.click('#lockQ');
+  await admin.click('#askYes');
+  ok(await waitText(admin, '#revealBox', '오로라', 8000), '2R 마감 & 정답 공개 → 운영 콘솔에 정답·6팀 결과');
+  ok(await waitText(t1, '#a-fb', '정답: 오로라정답', 15000), '2R 마감 & 정답 공개 → 팀 화면에 정답 표시');
+  const late2 = await api('/api/submit/aurora', { method: 'POST', t: tokens[2], body: { answer: '오로라정답' } });
+  ok(late2.status === 403, '2R 마감 후 제출 → 403');
 
   step('5. 3R 산타 — 단일 정답 · 오답 표기 · 정답 시 은신처 이동');
   await admin.click('#roundBtns [data-round="santa"]');
@@ -169,16 +176,16 @@ async function main() {
   for (let i = 0; i < 20 && !dl; i++) { await sleep(300); dl = (await control({ action: 'getState' })).data.state.deadlineAt; }
   ok(!!dl, '운영 콘솔 카운트다운 시작 → 서버 반영');
   await t1.fill('#s-input', '산타 정답');
-  const [hp] = await Promise.all([
-    t1.context().waitForEvent('page', { timeout: 10000 }).catch(() => null),
-    t1.click('#s-btn'),
-  ]);
-  ok(await waitText(t1, '#s-fb', '정답', 5000), '정답 → "🎉 정답! 은신처로 이동" 표시');
-  ok(!!hp, '정답 → 은신처 페이지가 새 탭으로 자동 이동');
-  if (!hp) throw new Error('은신처 탭이 열리지 않음');
-  watch(hp, 'hideout');
+  let popup = false;
+  t1.context().once('page', () => { popup = true; });
+  await t1.click('#s-btn');
+  const moved = await t1.waitForURL(/\/hideout\?t=/, { timeout: 10000 }).then(() => true, () => false);
+  ok(moved, '정답 → 같은 창에서 은신처 페이지로 이동');
+  ok(!popup, '새 탭은 열리지 않음');
+  const hp = t1;
   ok(await waitText(t1b, '#s-fb', '은신처가 열렸습니다', 15000) && await t1b.locator('#s-hideout').isVisible(), '같은 팀 다른 팀원 화면: 은신처 버튼 표시');
-  await t1.screenshot({ path: `${SHOTS}/06-team-3r-done.png`, fullPage: true });
+  ok(await t1b.locator('#s-hideout').getAttribute('target') === null, '은신처 버튼: 같은 창 열기 (target 없음)');
+  await t1b.screenshot({ path: `${SHOTS}/06-team-3r-done.png`, fullPage: true });
   ok(await waitText(hp, '#okLine', '정답 확인', 10000), '은신처 진입 → 3R 정답 자동 확인');
   await hp.fill('#note', 'QC 한마디 테스트');
   await hp.click('#submitBtn');
@@ -186,6 +193,17 @@ async function main() {
   await hp.screenshot({ path: `${SHOTS}/07-hideout-done.png`, fullPage: true });
   ok(await waitText(lineup, '#rows', 'QC 한마디 테스트', 15000), '라인업 보드에 1등·한마디 실시간 반영');
   ok(await lineup.locator('#timer:not(.hidden)').waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false), '라인업 카운트다운 표시');
+  // 타이머 종료 = 마감과 동일
+  await control({ action: 'setDeadline', deadlineAt: new Date(Date.now() - 1000).toISOString() });
+  await sleep(2500);
+  ok(await waitText(t2, '#s-fb', '시간 종료', 15000) && await t2.locator('#s-input').isDisabled(), '타이머 종료 → 팀 화면 입력 잠김 · "시간 종료"');
+  const tu = await api('/api/submit/santa', { method: 'POST', t: tokens[1], body: { answer: '산타정답' } });
+  ok(tu.status === 403 && tu.data.error === 'TIME_UP', '타이머 종료 후 제출 → 403 TIME_UP');
+  await admin.click('#lockQ');
+  await admin.click('#askYes');
+  ok(await waitText(t2, '#s-fb', '정답: 산타정답', 15000), '3R 마감 & 정답 공개 → 팀 화면에 정답 표시');
+  await t2.screenshot({ path: `${SHOTS}/06b-team-3r-reveal.png`, fullPage: true });
+  await control({ action: 'setDeadline', deadlineAt: null });
   await lineup.screenshot({ path: `${SHOTS}/08-lineup.png` });
 
   step('7. 점수 · 아이스브레이킹 · 썰매 출발 (tv·embed 동시)');
@@ -252,7 +270,7 @@ async function main() {
   // 발표 예제: 문항 열기 → 마감 시 6팀 답안 카드 동시 표시
   await deck.click('button[data-xmas="openQuestion"][data-arg="q3"]');
   await sleep(1200);
-  await deck.click('button[data-xmas="lockQuestion"][data-arg="q3"]');
+  await deck.click('button[data-xmas="lockAndReveal"][data-arg="q3"]');
   ok(await deck.locator('#board-q3 > div > div').count().then(async () => { await sleep(1500); return (await deck.locator('#board-q3 > div > div').count()) === 6; }), '발표 예제: 마감 → 6팀 답안 카드 표시');
   ok(await waitText(deck, '#board-q3', '미제출', 3000), '발표 예제: 미제출 팀 — 표시');
   await deck.screenshot({ path: `${SHOTS}/14-deck-board.png` });

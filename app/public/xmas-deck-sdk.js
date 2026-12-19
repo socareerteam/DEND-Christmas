@@ -10,7 +10,8 @@
  *     XmasDeck.openRound('reindeer' | 'aurora' | 'santa' | 'lobby' | 'ended')
  *     XmasDeck.openQuestion('q3')            // 1R 문항 열기 (라운드도 1R로 전환)
  *     XmasDeck.lockQuestion('q3')            // 1R 문항 마감 & 정답 공개 → { reveal, correctTeams }
- *     XmasDeck.lockRound('aurora')           // 라운드 전체 마감
+ *     XmasDeck.lockRound('aurora')           // 2R/3R 마감 & 정답 공개 → { reveal, correctTeams, submissions }
+ *     XmasDeck.lockAndReveal()               // 🔒 마감 & 정답 공개 (1R·2R·3R 공통: 현재 라운드/문항 기준)
  *     XmasDeck.triggerSleigh('2R 오로라 언덕 종료')  // 썰매 출발 (스냅샷 version +1)
  *     XmasDeck.startTimer(10) / XmasDeck.clearTimer()  // 카운트다운 (라인업·팀 화면 공통)
  *
@@ -125,7 +126,14 @@
     openRound: (round) => wrap(`라운드 전환: ${round}`, { action: 'setRound', round }),
     openQuestion: (q) => wrap(`${String(q).toUpperCase()} 열림`, { action: 'openQuestion', item_key: q }),
     lockQuestion: (q) => wrap(`${String(q || '현재 문항').toUpperCase()} 마감`, { action: 'lockQuestion', item_key: q }),
-    lockRound: (round) => wrap(`${round} 마감`, { action: 'lockRound', round }),
+    lockRound: (round) => wrap(`${round} 마감 & 정답 공개`, { action: 'lockRound', round }),
+    lockAndReveal: (arg) => {
+      // arg 없음 = 현재 라운드 · 'q3' = 1R 문항 · 'aurora' | 'santa' = 해당 라운드
+      const body = { action: 'lockAndReveal' };
+      if (arg === 'aurora' || arg === 'santa' || arg === 'reindeer') body.round = arg;
+      else if (arg) { body.round = 'reindeer'; body.item_key = arg; }
+      return wrap('🔒 마감 & 정답 공개', body);
+    },
     triggerSleigh: (label) => wrap('🚀 썰매 출발!', { action: 'triggerSleigh', roundLabel: label }),
     startTimer: (minutes) => wrap(`⏰ ${minutes}분 카운트다운`, { action: 'setDeadline', minutes: Number(minutes) }),
     clearTimer: () => wrap('카운트다운 해제', { action: 'setDeadline', deadlineAt: null }),

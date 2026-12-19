@@ -167,6 +167,31 @@ async function main() {
   ok((await call('/api/submit/hideout', { method: 'POST', t: tokens[0], body: { note: '도착' } })).data.rank === 1, '3R 정답 팀 → 은신처 제출 1등');
   ok((await call('/api/submit/hideout', { method: 'POST', t: tokens[1], body: { note: 'x' } })).status === 403, '3R 미해결 팀 → 은신처 403');
 
+  console.log('\n[추가] 마감 & 정답 공개 (2R·3R) · 타이머 종료');
+  await reset();
+  await control({ action: 'setRound', round: 'aurora' });
+  ok((await call('/api/team/state', { t: tokens[0] })).data.aurora.answer === null, '2R 마감 전: 팀 화면 정답 비공개');
+  await call('/api/submit/aurora', { method: 'POST', t: tokens[0], body: { answer: '오로라정답' } });
+  const lr = await control({ action: 'lockAndReveal' });
+  ok(lr.status === 200 && lr.data.reveal === '오로라정답' && lr.data.submissions.length === 6 && lr.data.correctTeams.length === 1, '2R lockAndReveal → 정답·6팀 결과 반환');
+  ok((await call('/api/team/state', { t: tokens[1] })).data.aurora.answer === '오로라정답', '2R 마감 후: 모든 팀 화면에 정답 공개');
+  await control({ action: 'setRound', round: 'santa' });
+  ok((await call('/api/team/state', { t: tokens[0] })).data.santa.answer === null, '3R 마감 전: 정답 비공개');
+  await control({ action: 'setDeadline', deadlineAt: new Date(Date.now() - 1000).toISOString() });
+  const stTU = (await call('/api/team/state', { t: tokens[0] })).data.state;
+  ok(stTU.timeUp === true, '타이머 종료 → state.timeUp');
+  const tuQ = await call('/api/submit/santa', { method: 'POST', t: tokens[0], body: { answer: '산타정답' } });
+  ok(tuQ.status === 403 && tuQ.data.error === 'TIME_UP', '타이머 종료 후 3R 제출 → 403 TIME_UP');
+  ok((await call('/api/submit/hideout', { method: 'POST', t: tokens[0], body: { note: 'x' } })).status === 403, '타이머 종료 후 은신처 제출 → 403');
+  const lr3 = await control({ action: 'lockAndReveal', round: 'santa' });
+  ok(lr3.data.reveal === '산타정답' && (await call('/api/team/state', { t: tokens[2] })).data.santa.answer === '산타정답', '3R lockAndReveal → 팀 화면에 정답 공개');
+  await control({ action: 'setRound', round: 'reindeer' });
+  ok((await control({ action: 'getState' })).data.state.deadlineAt === null, '라운드 전환 시 타이머 자동 해제');
+  await control({ action: 'openQuestion', item_key: 'q1' });
+  const r1L = await control({ action: 'lockAndReveal' });
+  ok(r1L.data.item_key === 'q1' && r1L.data.reveal === '정답1', '1R lockAndReveal → 현재 문항 마감·정답 반환');
+  ok((await call('/api/team/state', { t: tokens[0] })).data.reindeer.find((q) => q.key === 'q1').answer === '정답1', '1R 마감 후: 팀 화면에 정답 공개');
+
   console.log('\n[추가] 1R 같은 정답 수 → 먼저 제출한 팀 우선');
   await reset();
   await control({ action: 'openQuestion', item_key: 'q1' });

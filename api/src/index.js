@@ -45,7 +45,7 @@ const DEFAULT_STATE = {
 
 // 진행자(발표 슬라이드) 키로 허용되는 control 액션
 const PRESENTER_ACTIONS = new Set([
-  'setRound', 'openQuestion', 'lockQuestion', 'lockRound', 'triggerSleigh', 'setDeadline',
+  'setRound', 'openQuestion', 'lockQuestion', 'lockRound', 'lockAndReveal', 'triggerSleigh', 'setDeadline',
 ]);
 
 /* ------------------------------------------------------------------ utils */
@@ -173,6 +173,7 @@ function publicState(s) {
     reindeerLocked: s.reindeerLocked,
     submissionsOpen: s.submissionsOpen,
     deadlineAt: s.deadlineAt,
+    timeUp: isTimeUp(s),
     poll: s.poll,
     updatedAt: s.updatedAt,
   };
@@ -390,7 +391,7 @@ async function handleTeamState(request, env, url) {
 
   const [{ results: answers }, { results: subs }] = await Promise.all([
     env.XMAS_DB.prepare(
-      'SELECT round, item_key, piece_text, opened_at, locked_at FROM answers ORDER BY round, id').all(),
+      'SELECT round, item_key, accepted_json, piece_text, opened_at, locked_at FROM answers ORDER BY round, id').all(),
     env.XMAS_DB.prepare(
       `SELECT round, item_key, raw_answer, is_correct, rank, points, note, created_at
        FROM submissions WHERE team_id = ? ORDER BY id`).bind(team.id).all(),
@@ -405,6 +406,7 @@ async function handleTeamState(request, env, url) {
       locked: !!a.locked_at,
       myAnswer: mine?.raw_answer ?? null,
       correct: a.locked_at && mine ? !!mine.is_correct : null,
+      answer: revealOf(a), // 마감 & 정답 공개 후에만 값이 생김
     };
   });
 
@@ -417,6 +419,7 @@ async function handleTeamState(request, env, url) {
     solved: !!auroraWin,
     rank: auroraWin?.rank ?? null,
     attempts: auroraSubs.length,
+    answer: revealOf(auroraRow),
   };
 
   // 3R 산타 마을: 최종 정답 1개 (정답이면 은신처 해금)
@@ -438,6 +441,7 @@ async function handleTeamState(request, env, url) {
       solved: santaSolved,
       attempts: santaSubs.length,
       unlockHideout: santaSolved,
+      answer: santaRows.length && santaRows.every((a) => a.locked_at) ? revealOf(santaRows[0]) : null,
     },
     hideout: hideoutRow
       ? { done: true, rank: hideoutRow.rank, points: hideoutRow.points, note: hideoutRow.note, at: hideoutRow.created_at }
@@ -446,11 +450,24 @@ async function handleTeamState(request, env, url) {
   });
 }
 
+/** 카운트다운이 끝났는가 (끝나면 마감과 동일하게 제출 차단) */
+function isTimeUp(state) {
+  if (!state.deadlineAt) return false;
+  const t = Date.parse(state.deadlineAt);
+  return Number.isFinite(t) && Date.now() >= t;
+}
+
 function assertSubmissionsOpen(state) {
   if (state.submissionsOpen === false) {
     throw new HttpError(403, 'PAUSED', '운영진이 제출을 잠시 멈췄습니다.');
   }
+  if (isTimeUp(state)) {
+    throw new HttpError(403, 'TIME_UP', '⏰ 제한 시간이 끝나 제출이 마감되었습니다.');
+  }
 }
+
+/** 마감된 문항의 공개 정답 (정답지 첫 번째 값) */
+const revealOf = (row) => (row && row.locked_at ? (parseJsonArray(row.accepted_json)[0] ?? null) : null);
 
 async function getAnswer(env, round, itemKey) {
   const row = await env.XMAS_DB
@@ -723,6 +740,34 @@ async function triggerSleigh(env, ctx, roundLabel) {
   return snap;
 }
 
+/** 2R/3R(또는 1R 전체) 마감 + 정답 공개 + 6팀 결과 */
+async function lockRoundAndReveal(env, state, round, ts) {
+  const db = env.XMAS_DB;
+  await db.prepare('UPDATE answers SET locked_at = COALESCE(locked_at, ?), opened_at = COALESCE(opened_at, ?) WHERE round = ?')
+    .bind(ts, ts, round).run();
+  const { results: rows } = await db.prepare('SELECT item_key, accepted_json FROM answers WHERE round = ? ORDER BY id').bind(round).all();
+  if (round === 'reindeer') state.reindeerLocked = rows.map((r) => r.item_key);
+  await putState(env, state);
+  if (round === 'reindeer') return { ok: true, state, round };
+  const keys = rows.map((r) => r.item_key);
+  const { results: subs } = await db.prepare(
+    `SELECT team_id, item_key, raw_answer, is_correct, rank FROM submissions WHERE round = ? ORDER BY id`).bind(round).all();
+  const { results: teams } = await db.prepare('SELECT id, name, sleigh_color AS color FROM teams ORDER BY id').all();
+  const submissions = teams.map((t) => {
+    const mine = subs.filter((x) => x.team_id === t.id);
+    const wins = mine.filter((x) => x.is_correct);
+    const correct = keys.length > 0 && keys.every((k) => wins.some((w) => w.item_key === k));
+    const shown = wins[wins.length - 1] || mine[mine.length - 1];
+    return { team_id: t.id, name: t.name, color: t.color, answer: shown ? shown.raw_answer : null, correct, rank: correct ? (wins[0]?.rank ?? null) : null, attempts: mine.length };
+  });
+  return {
+    ok: true, state, round,
+    reveal: parseJsonArray(rows[0]?.accepted_json)[0] ?? null,
+    correctTeams: submissions.filter((x) => x.correct).map((x) => x.name),
+    submissions,
+  };
+}
+
 async function handleControl(request, env, ctx, role) {
   const body = await readBody(request);
   const action = body.action;
@@ -746,6 +791,7 @@ async function handleControl(request, env, ctx, role) {
         // 게임 종료: 모든 문항 마감
         await db.prepare('UPDATE answers SET locked_at = COALESCE(locked_at, ?)').bind(ts).run();
       }
+      if (state.activeRound !== round) state.deadlineAt = null; // 라운드가 바뀌면 이전 타이머 해제
       state.activeRound = round;
       if (round !== 'reindeer') state.activeQuestion = null;
       await putState(env, state);
@@ -757,6 +803,7 @@ async function handleControl(request, env, ctx, role) {
         `UPDATE answers SET opened_at = ?, locked_at = NULL WHERE round = 'reindeer' AND item_key = ?`)
         .bind(ts, key).run();
       if (!r.meta?.changes) throw new HttpError(404, 'NO_ITEM', `1R 문항 ${key} 이(가) 정답지에 없습니다.`);
+      if (state.activeQuestion !== key) state.deadlineAt = null; // 새 문항 → 이전 타이머 해제
       state.activeRound = 'reindeer';
       state.activeQuestion = key;
       state.reindeerLocked = (state.reindeerLocked || []).filter((k) => k !== key);
@@ -800,13 +847,17 @@ async function handleControl(request, env, ctx, role) {
     case 'lockRound': {
       const round = body.round;
       if (!ROUNDS.includes(round)) throw new HttpError(400, 'BAD_ROUND', 'round 값이 올바르지 않습니다.');
-      await db.prepare('UPDATE answers SET locked_at = COALESCE(locked_at, ?) WHERE round = ?').bind(ts, round).run();
+      return json(await lockRoundAndReveal(env, state, round, ts));
+    }
+    case 'lockAndReveal': {
+      // 1R·2R·3R 공통 "🔒 마감 & 정답 공개": 1R=현재(또는 지정) 문항, 2R/3R=라운드 전체
+      const round = body.round || state.activeRound;
       if (round === 'reindeer') {
-        const { results } = await db.prepare(`SELECT item_key FROM answers WHERE round = 'reindeer'`).all();
-        state.reindeerLocked = results.map((r) => r.item_key);
+        body.item_key = body.item_key || state.activeQuestion;
+        return handleControl(new Request('http://x', { method: 'POST', body: JSON.stringify({ action: 'lockQuestion', item_key: body.item_key }) }), env, ctx, role);
       }
-      await putState(env, state);
-      return json({ ok: true, state });
+      if (!ROUNDS.includes(round)) throw new HttpError(400, 'BAD_ROUND', '마감할 라운드(1R·2R·3R)가 진행 중이 아닙니다.');
+      return json(await lockRoundAndReveal(env, state, round, ts));
     }
     case 'triggerSleigh': {
       const snap = await triggerSleigh(env, ctx, body.roundLabel);
