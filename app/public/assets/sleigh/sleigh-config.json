@@ -64,6 +64,7 @@
       "width": 319,
       "height": 345,
       "anchorX": 0.43,
+      "avatars": ["", "", "", "", "/assets/sleigh/avatars/t1-5.png"],
       "avatarSlots": [
         { "x": 0.4764, "y": 0.2228, "w": 0.1375, "h": 0.1238 },
         { "x": 0.8269, "y": 0.1795, "w": 0.134, "h": 0.1206 },

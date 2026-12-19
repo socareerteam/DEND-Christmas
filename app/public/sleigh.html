@@ -282,7 +282,7 @@ function buildTeams() {
       a.style.cssText = behind
         ? `left:${p.x * sw}px;top:${p.y * sh}px;width:${aw}px;height:${ah}px`
         : `left:${p.x * sw}px;top:${p.y * sh}px;width:${aw}px;height:${ah}px;border:3px solid ${t.color};z-index:2`;
-      const url = (t.avatars || [])[i];
+      const url = ((t.avatars || [])[i]) || ((sc.avatars || [])[i]);
       const def = CFG.assets.defaultAvatar ? ASSET + CFG.assets.defaultAvatar : null;
       const fallbackFace = () => {
         if (behind) { a.innerHTML = reindeerFaceSvg(); return; }
