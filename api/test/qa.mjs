@@ -149,28 +149,12 @@ async function main() {
 
   console.log('\n[추가] 운영 기능');
   const sc = (await call('/api/admin/score', { key: ADMIN })).data;
-  ok(sc.state.scoring.reindeerDefault === 0 && sc.state.scoring.aurora.join() === '40,35,30,25,20,15' && sc.state.scoring.hideout[0] === 100, '확정 점수표 적용 (1R 0 · 2R 40~15 · 은신처 100~50)');
+  ok(sc.state.scoring.reindeerDefault === 2 && sc.state.scoring.reindeerPoints?.q11 === 5 && sc.state.scoring.aurora.join() === '40,35,30,25,20,15' && sc.state.scoring.hideout[0] === 100, '확정 점수표 적용 (1R 문항당 2 · Q11 5 · 2R 40~15 · 은신처 100~50)');
   ok(sc.state.poll.team === 2000 && sc.state.poll.sleigh === 2000 && sc.state.poll.lineup === 2000, '조회 주기 2초');
   const rb = sc.reindeerBoard;
-  ok(rb && rb.totalQuestions === 11 && rb.rows.length === 6 && rb.rows.map((r) => r.rank).join() === '1,2,3,4,5,6', '1R 보드: 11문항 · 공동 순위 없이 1~6위');
-  ok(rb.rows.every((r, i, a) => i === 0 || a[i - 1].correct > r.correct || (a[i - 1].correct === r.correct && a[i - 1].elapsedMs <= r.elapsedMs)), '1R 순위: 정답 수 → 같으면 먼저 제출한 팀(제출 시간 합) 우선');
-  ok(rb.rows.every((r) => r.suggested === (r.correct ? ([20, 16, 12, 10][r.rank - 1] || 0) : 0)), '1R 규칙 점수: 1~4위 20/16/12/10 · 5위 이하·정답 0개 0점');
-  const ap = await control({ action: 'setReindeerScores' });
-  const ap2 = await control({ action: 'setReindeerScores' });
-  const afterR1 = (await call('/api/admin/score', { key: ADMIN })).data;
-  const r1sum = afterR1.scores.reduce((n, t) => n + t.byRound.reindeer, 0);
-  const sugSum = rb.rows.reduce((n, r) => n + r.suggested, 0);
-  ok(ap.status === 200 && ap2.status === 200 && r1sum === sugSum, `1R 점수 확정 → 1R 칸 합산 ${r1sum}점 (두 번 확정해도 중복 없음)`);
-  const man = await control({ action: 'setReindeerScores', scores: [{ team_id: 1, points: 7 }] });
-  const t1r = (await call('/api/admin/score', { key: ADMIN })).data.scores.find((t) => t.id === 1).byRound.reindeer;
-  ok(man.status === 200 && t1r === 7, '1R 점수 직접 입력 저장 (1팀 7점)');
-  ok((await control({ action: 'setReindeerScores', scores: [{ team_id: 1, points: -5 }] })).status === 400, '1R 음수 점수 거부');
-  if (HAS_PRESENTER) ok((await control({ action: 'setReindeerScores' }, PRESENTER)).status === 403, '진행자 키로 1R 점수 확정 → 403');
-  const fix = await call('/api/admin/score', { method: 'POST', key: ADMIN, body: { team_id: 1, delta: -5, category: 'fix', reason: '오채점 보정' } });
-  ok(fix.status === 200, '수동 보정(fix) 기록');
-  const anyCat = await call('/api/admin/score', { method: 'POST', key: ADMIN, body: { team_id: 1, delta: 3, category: 'manual' } });
-  ok(anyCat.status === 200, '알 수 없는 category → fix 로 저장');
-
+  ok(rb && rb.totalQuestions === 11 && rb.maxPoints === 25 && rb.questions.find((q) => q.key === 'q11').points === 5 && rb.questions.find((q) => q.key === 'q3').points === 2,
+    '1R 문항 점수: Q1~Q10 2점 · Q11 5점 · 만점 25');
+  ok(rb.rows.map((r) => r.rank).join() === '1,2,3,4,5,6', '1R 집계판: 공동 순위 없이 1~6위 (참고용)');
   console.log('\n[추가] 1R 같은 정답 수 → 먼저 제출한 팀 우선');
   await reset();
   await control({ action: 'openQuestion', item_key: 'q1' });
@@ -181,8 +165,15 @@ async function main() {
   await call('/api/submit/reindeer', { method: 'POST', t: tokens[0], body: { item_key: 'q1', answer: '오답' } });
   await control({ action: 'lockQuestion', item_key: 'q1' });
   const tb = (await call('/api/admin/score', { key: ADMIN })).data.reindeerBoard.rows;
-  ok(tb.slice(0, 3).map((r) => r.team_id).join() === '5,2,4', `정답 1개씩 동점 → 제출 순서대로 1~3위 (${tb.slice(0, 3).map((r) => r.name).join(' > ')})`);
-  ok(tb.slice(0, 3).map((r) => r.suggested).join() === '20,16,12' && tb.slice(3).every((r) => r.suggested === 0), '1~3위 20/16/12 · 정답 없는 팀 0점');
+  ok(tb.slice(0, 3).map((r) => r.team_id).join() === '5,2,4', `같은 점수 → 먼저 제출한 팀이 앞 순위 (${tb.slice(0, 3).map((r) => r.name).join(' > ')})`);
+  // Q11 = 5점
+  await control({ action: 'openQuestion', item_key: 'q11' });
+  await call('/api/submit/reindeer', { method: 'POST', t: tokens[5], body: { item_key: 'q11', answer: '정답11' } });
+  await control({ action: 'lockQuestion', item_key: 'q11' });
+  const pts = (await call('/api/admin/score', { key: ADMIN })).data.scores;
+  ok(pts.find((t) => t.id === 5).byRound.reindeer === 2 && pts.find((t) => t.id === 6).byRound.reindeer === 5 && pts.find((t) => t.id === 1).byRound.reindeer === 0,
+    '1R 점수 자동 누적: Q1 정답 2점 · Q11 정답 5점 · 오답 0점');
+  ok((await control({ action: 'setReindeerScores' })).status === 400, '1R 별도 점수 부여 기능 삭제됨');
 
   console.log('\n[QA ④] NOTION_TOKEN 미설정 상태에서 전체 흐름 무중단');
   ok(fail === 0, '위 모든 흐름이 노션 없이 성공');

@@ -33,9 +33,9 @@ jobs:
 
       - name: Guard — 제출·보정 데이터가 있으면 중단
         run: |
-          C=$(npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT (SELECT COUNT(*) FROM submissions) s, (SELECT COUNT(*) FROM score_adjustments) a, (SELECT COUNT(*) FROM round_scores) r" | node -e "const r=JSON.parse(require('fs').readFileSync(0))[0].results[0];console.log(r.s+' '+r.a+' '+r.r)")
-          echo "submissions adjustments round_scores = $C"
-          if [ "$C" != "0 0 0" ]; then echo "::error::리허설/행사 데이터가 있어 QC를 중단합니다"; exit 1; fi
+          C=$(npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT (SELECT COUNT(*) FROM submissions) s, (SELECT COUNT(*) FROM score_adjustments) a" | node -e "const r=JSON.parse(require('fs').readFileSync(0))[0].results[0];console.log(r.s+' '+r.a)")
+          echo "submissions adjustments = $C"
+          if [ "$C" != "0 0" ]; then echo "::error::리허설/행사 데이터가 있어 QC를 중단합니다"; exit 1; fi
 
       - name: Backup teams + answers (내용 출력 안 함)
         id: backup

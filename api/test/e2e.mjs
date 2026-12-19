@@ -122,7 +122,9 @@ async function main() {
   ok(await waitText(admin, '#revealBox', '미제출', 3000), '마감 → 6팀 답안(미제출 포함) 함께 표시');
   await admin.click('.tab[data-tab="r1"]');
   ok(await waitText(admin, '#r1Matrix', '1/11', 8000), '1R 보드: 팀×문항 정오표와 정답 수 표시');
-  ok(await admin.locator('#r1Matrix tr').nth(1).locator('td').nth(1).innerText().then((t) => t.includes('1팀')), '1R 보드: 정답 많은 1팀이 1위');
+  ok(await admin.locator('#r1Matrix tr').nth(1).locator('td').nth(1).innerText().then((t) => t.includes('1팀')), '1R 보드: 점수 높은 1팀이 1위');
+  ok(await waitText(admin, '#r1Matrix', '2 / 25', 5000), '1R 보드: 1팀 1R 점수 2 / 25 자동 누적');
+  ok(await admin.locator('#r1Apply').count() === 0, '1R 별도 점수 부여 버튼 없음');
   await admin.screenshot({ path: `${SHOTS}/04b-admin-r1-board.png`, fullPage: true });
   await admin.click('.tab[data-tab="play"]');
   ok(await waitText(t1, '#r-fb', '🎉'), '팀1 화면: 🎉 정답 표시');
@@ -200,7 +202,7 @@ async function main() {
   await sleep(3500);
   const board = (await api('/api/admin/score', { key: ADMIN })).data.scores;
   const s1 = board.find((s) => s.id === 1);
-  ok(s1.byRound.reindeer === 0 && s1.byRound.aurora === 40 && s1.byRound.hideout === 100 && s1.adjustments === 10,
+  ok(s1.byRound.reindeer === 2 && s1.byRound.aurora === 40 && s1.byRound.hideout === 100 && s1.adjustments === 10,
     `1팀 점수 집계: 1R ${s1.byRound.reindeer} + 2R ${s1.byRound.aurora} + 은신처 ${s1.byRound.hideout} + 아이스 ${s1.adjustments} = ${s1.total}`);
   await admin.fill('#roundLabel', 'QC 라운드 종료');
   const t0 = Date.now();
@@ -224,17 +226,6 @@ async function main() {
   await admin.click('#emClose');
   await admin.click('.tab[data-tab="answers"]');
   ok(await waitText(admin, '#ansTable', '과자', 10000), '정답지 탭: 정답 목록 조회');
-  await admin.click('.tab[data-tab="r1"]');
-  await admin.click('#r1Apply');
-  ok(await admin.locator('#askBox.show').waitFor({ timeout: 5000 }).then(() => true, () => false), '1R 점수 확정 → 순위·점수 확인창');
-  await admin.click('#askYes');
-  await sleep(1500);
-  const after1 = (await api('/api/admin/score', { key: ADMIN })).data.scores;
-  const s1b = after1.find((x) => x.id === 1);
-  ok(s1b.byRound.reindeer === 20 && s1b.adjustments === 10 && s1b.total === 170, `1R 확정 → 1팀 1R 칸 ${s1b.byRound.reindeer} · 보정 ${s1b.adjustments} · 총점 ${s1b.total} (만점 170)`);
-  ok(after1.filter((x) => x.id !== 1).every((x) => x.byRound.reindeer === 0), '정답 0개 팀은 1R 0점');
-  ok(await waitText(admin, '#r1Saved', '확정됨', 6000), '1R 보드: 확정 시각 표시');
-  await admin.click('.tab[data-tab="play"]');
   await admin.click('.tab[data-tab="teams"]');
   ok(await admin.locator('#teamTable tr[data-id="6"]').isVisible(), '팀·아바타 탭: 6팀 표시');
   await admin.fill('#teamTable tr[data-id="2"] [data-f="name"]', 'QC루돌프팀');
