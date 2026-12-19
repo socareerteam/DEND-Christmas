@@ -13,8 +13,9 @@
 
 ## sleigh-config.json 주요 값
 
-- `track.startY` / `track.horizonY`: 출발선·지평선 높이 (화면 위 0 → 아래 1)
-- `track.minScale` / `maxScale`: 지평선/출발선에서의 썰매 크기 배율
+- `direction`: `forward`(기본, 지평선에서 출발 → 점수가 오를수록 앞쪽으로 다가옴) / `horizon`(앞에서 출발 → 지평선으로 멀어짐)
+- `track.startY` / `track.horizonY`: 앞쪽 줄·지평선 높이 (화면 위 0 → 아래 1). forward면 startY가 결승선
+- `track.minScale` / `maxScale`: 지평선/앞쪽에서의 썰매 크기 배율
 - `track.convergence`: 지평선으로 갈수록 레인이 가운데로 모이는 정도 (0~1)
 - `lanes`: 6팀 출발 레인의 가로 위치 (0~1)
 - `sleigh.width/height`: 썰매 기준 크기(px, 1600×900 무대 기준)
@@ -22,7 +23,7 @@
 - `flag.x/y`: 깃발 기둥 아래 끝 위치(썰매 이미지 기준 비율)
 - `sleighs[].avatarSlots`, `sleighs[].flag`: 특정 팀 썰매만 위치가 다를 때 덮어쓰기
 - `durationMs`: 주행 시간(ms)
-- `scoreMax`: 지평선에 해당하는 점수. 현재 **200 고정** (예상 만점 170 + 보너스 여유). `"auto"`로 하면 1등 기준 자동
+- `scoreMax`: 결승선에 해당하는 점수. 현재 **200 고정** (예상 만점 170 + 보너스 여유). `"auto"`로 하면 1등 기준 자동
 - `assets.*`: 파일명을 바꾸면 그 파일을 씀. `.png`, `.webp`, `.svg` 모두 가능 (예: `"sleigh": "sleigh-{id}.svg"`)
 - `assets.defaultAvatar`: 기본 루돌프 파일명. 이 파일도 없으면 🦌 글자로 표시
 

@@ -40,7 +40,7 @@
   <img id="bg" alt="" style="display:none">
   <div id="teams"></div>
   <div class="overlay" style="left:22px"><div class="ov" id="label">🛷 썰매 현황</div></div>
-  <div class="overlay" style="right:22px"><div class="ov dark">⬆ 점수 ↑ = 지평선으로 전진</div></div>
+  <div class="overlay" style="right:22px"><div class="ov dark" id="dirHint">⬇ 점수 ↑ = 앞으로 전진</div></div>
   <div class="chips" id="chips"></div>
   <div class="err" id="err">서버 연결을 기다리는 중…</div>
 </div></div>
@@ -50,7 +50,7 @@
 <script>
 /*
  * 2.5D 수직 원근 주행 엔진
- *  - sleigh:snapshot 의 version 이 오르면 prev → score 로 6팀이 동시에 지평선을 향해 주행
+ *  - sleigh:snapshot 의 version 이 오르면 prev → score 로 6팀이 동시에 주행 (기본: 지평선에서 출발 → 앞쪽 결승선으로 다가옴)
  *  - 레이어(bg / sleigh-N / flag-N)와 좌표(sleigh-config.json)는 /assets/sleigh/ 에서 교체
  *  - ?mode=embed (노션 메인) | ?mode=tv (프로젝터)   ?demo=1 서버 없이 시연   R 키: 마지막 주행 다시 재생
  */
@@ -62,6 +62,7 @@ document.body.classList.add(MODE);
 
 const W = 1600, H = 900;
 let CFG = null;
+let FORWARD = true;        // sleigh-config.json "direction" (forward | horizon)
 let snap = null;           // 현재 표시 중인 스냅샷
 let lastVersion = -1;
 let teamEls = {};          // id → { root, inner }
@@ -80,6 +81,9 @@ addEventListener('resize', fit);
 async function loadConfig() {
   const res = await fetch(ASSET + 'sleigh-config.json', { cache: 'no-cache' });
   CFG = await res.json();
+  FORWARD = CFG.direction !== 'horizon';
+  const hint = document.getElementById('dirHint');
+  if (hint) hint.textContent = FORWARD ? '⬇ 점수 ↑ = 앞으로 전진' : '⬆ 점수 ↑ = 지평선으로 전진';
 }
 
 /* ---------- 배경: bg.webp 가 없으면 플레이스홀더 트랙 ---------- */
@@ -97,8 +101,16 @@ function drawFallbackBg() {
     const x1 = vx + (x0 - vx) * (1 - t.convergence);
     s += `<line x1="${x0}" y1="${sy}" x2="${x1}" y2="${hy}" stroke="#d5e3ef" stroke-width="4" stroke-dasharray="18 14"/>`;
   }
-  // 결승 지평선 깃발 줄
-  s += `<rect x="${vx - (W * (1 - t.convergence)) / 2}" y="${hy - 6}" width="${W * (1 - t.convergence)}" height="12" fill="#d6403a" opacity=".55"/>`;
+  // 출발선 · 결승선 (forward: 지평선 출발 → 앞쪽 결승 / horizon: 앞 출발 → 지평선 결승)
+  const farW = W * (1 - t.convergence);
+  const fy = t.startY * H;
+  const finishFar = !FORWARD;
+  s += `<rect x="${vx - farW / 2}" y="${hy - 6}" width="${farW}" height="12" fill="${finishFar ? '#d6403a' : '#5b6b78'}" opacity=".55"/>`;
+  s += `<text x="${vx - farW / 2 - 14}" y="${hy + 7}" font-size="20" font-weight="900" fill="${finishFar ? '#d6403a' : '#5b6b78'}" text-anchor="end" font-family="sans-serif">${finishFar ? '🏁 결승' : '출발선'}</text>`;
+  if (!finishFar) {
+    s += `<rect x="40" y="${fy + 8}" width="${W - 80}" height="14" fill="#d6403a" opacity=".5"/>`;
+    s += `<text x="${W - 60}" y="${fy + 48}" font-size="22" font-weight="900" fill="#d6403a" text-anchor="end" font-family="sans-serif">🏁 결승</text>`;
+  }
   // 나무
   const tree = (x, y, k) => `<g transform="translate(${x},${y}) scale(${k})"><rect x="-6" y="0" width="12" height="20" fill="#7a5233"/><polygon points="0,-90 -42,0 42,0" fill="#2f7d4f"/><polygon points="0,-120 -32,-40 32,-40" fill="#37905b"/></g>`;
   [[90, hy + 40, 1.3], [220, hy + 10, .8], [1380, hy + 20, 1], [1510, hy + 60, 1.4], [40, hy + 220, 1.8], [1560, hy + 260, 1.9]].forEach(([x, y, k]) => { s += tree(x, y, k); });
@@ -202,12 +214,15 @@ function place(id, p, bob = 0) {
   const el = teamEls[id];
   if (!el) return;
   const pc = Math.max(0, Math.min(1, p));
-  const y = lerp(t.startY, t.horizonY, pc) * H + bob;
-  const s = lerp(t.maxScale, t.minScale, pc);
+  // direction "forward"(기본): 지평선(뒤)에서 출발 → 점수가 오를수록 앞쪽(화면 아래)으로 다가옴
+  //           "horizon": 앞에서 출발 → 지평선으로 멀어짐 (이전 방식)
+  const d = FORWARD ? 1 - pc : pc;   // d = 지평선 쪽 깊이(0=앞, 1=지평선)
+  const y = lerp(t.startY, t.horizonY, d) * H + bob;
+  const s = lerp(t.maxScale, t.minScale, d);
   const vx = t.vanishX * W;
-  const x = vx + (el.lane * W - vx) * (1 - pc * t.convergence);
+  const x = vx + (el.lane * W - vx) * (1 - d * t.convergence);
   el.root.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
-  el.root.style.zIndex = String(1000 + Math.round((1 - pc) * 1000));
+  el.root.style.zIndex = String(1000 + Math.round((1 - d) * 1000));
 }
 
 function renderStatic() {
