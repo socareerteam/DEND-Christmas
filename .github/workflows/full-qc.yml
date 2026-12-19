@@ -38,6 +38,7 @@ jobs:
           if [ "$C" != "0 0" ]; then echo "::error::리허설/행사 데이터가 있어 QC를 중단합니다"; exit 1; fi
 
       - name: Backup teams + answers (내용 출력 안 함)
+        id: backup
         run: node scripts/db-snapshot.mjs backup
 
       - name: Seed temporary QC teams + sample answers
@@ -61,15 +62,16 @@ jobs:
         continue-on-error: true
         run: node test/e2e.mjs
 
+      # 백업이 성공한 경우에만 정리·복원 (안전장치에 걸려 중단되면 실데이터는 절대 건드리지 않음)
       - name: Restore teams + answers
-        if: always()
+        if: always() && steps.backup.outcome == 'success'
         run: |
           curl -s -X POST "$BASE/api/admin/control" -H "Content-Type: application/json" -H "X-Admin-Key: $ADMIN_KEY" -d '{"action":"resetGame","confirm":"RESET"}' -o /dev/null -w "resetGame %{http_code}\n" || true
           node scripts/db-snapshot.mjs restore
           rm -f seed/*.generated.*
 
       - name: Upload screenshots
-        if: always()
+        if: always() && steps.backup.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: qc-shots

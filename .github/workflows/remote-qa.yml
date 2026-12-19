@@ -32,6 +32,7 @@ jobs:
           if [ "$COUNTS" != "0 0 0" ]; then echo "::error::실데이터가 있어 QA를 중단합니다"; exit 1; fi
 
       - name: Seed temporary teams + sample answers (토큰은 로그에 출력하지 않음)
+        id: seed
         run: |
           node scripts/seed-teams.mjs --app https://example.invalid > /dev/null
           npx wrangler d1 execute dend-xmas-db --remote --file seed/teams.generated.sql > /dev/null
@@ -45,8 +46,9 @@ jobs:
           RUNS: '10'
         run: node test/qa.mjs
 
+      # 시딩까지 간 경우에만 정리 (안전장치에 걸려 중단되면 실데이터는 건드리지 않음)
       - name: Cleanup — 테스트 데이터 전부 삭제
-        if: always()
+        if: always() && steps.seed.outcome == 'success'
         env:
           ADMIN_KEY: ${{ secrets.ADMIN_SECRET }}
         run: |
