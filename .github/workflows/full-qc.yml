@@ -1,0 +1,83 @@
+# 수동 실행: 실서버 정밀 QC (API 검증 + 실제 브라우저 E2E)
+# 실제 팀 링크·정답지·팀 이름은 시작 전에 백업했다가 끝나면 그대로 되돌립니다.
+# ⚠️ 제출·보정 데이터가 하나라도 있으면(리허설·행사 중) 실행하지 않습니다.
+name: Full QC
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: '실서버 정밀 QC 실행 확인 — RUN-QC 입력'
+        required: true
+
+jobs:
+  qc:
+    if: github.event.inputs.confirm == 'RUN-QC'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run: { working-directory: api }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BASE: https://dend-xmas-api.socareerteam.workers.dev
+      APP: https://dend-xmas-app.pages.dev
+      ADMIN_KEY: ${{ secrets.ADMIN_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+      - name: Install browser
+        run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium > /dev/null
+
+      - name: Guard — 제출·보정 데이터가 있으면 중단
+        run: |
+          C=$(npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT (SELECT COUNT(*) FROM submissions) s, (SELECT COUNT(*) FROM score_adjustments) a" | node -e "const r=JSON.parse(require('fs').readFileSync(0))[0].results[0];console.log(r.s+' '+r.a)")
+          echo "submissions adjustments = $C"
+          if [ "$C" != "0 0" ]; then echo "::error::리허설/행사 데이터가 있어 QC를 중단합니다"; exit 1; fi
+
+      - name: Backup teams + answers (내용 출력 안 함)
+        run: node scripts/db-snapshot.mjs backup
+
+      - name: Seed temporary QC teams + sample answers
+        run: |
+          node scripts/seed-teams.mjs --app https://example.invalid > /dev/null
+          npx wrangler d1 execute dend-xmas-db --remote --command "DELETE FROM answers" > /dev/null
+          npx wrangler d1 execute dend-xmas-db --remote --file seed/teams.generated.sql > /dev/null
+          npx wrangler d1 execute dend-xmas-db --remote --file seed/answers.sample.sql > /dev/null
+          echo seeded
+
+      - name: API QA
+        id: qa
+        continue-on-error: true
+        env:
+          PRESENTER_KEY: ${{ secrets.PRESENTER_SECRET }}
+          RUNS: '10'
+        run: node test/qa.mjs
+
+      - name: Browser E2E
+        id: e2e
+        continue-on-error: true
+        run: node test/e2e.mjs
+
+      - name: Restore teams + answers
+        if: always()
+        run: |
+          curl -s -X POST "$BASE/api/admin/control" -H "Content-Type: application/json" -H "X-Admin-Key: $ADMIN_KEY" -d '{"action":"resetGame","confirm":"RESET"}' -o /dev/null -w "resetGame %{http_code}\n" || true
+          node scripts/db-snapshot.mjs restore
+          rm -f seed/*.generated.*
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qc-shots
+          path: api/qc-shots/
+          retention-days: 3
+
+      - name: Result
+        if: always()
+        run: |
+          echo "API QA: ${{ steps.qa.outcome }} / E2E: ${{ steps.e2e.outcome }}"
+          if [ "${{ steps.qa.outcome }}" != "success" ] || [ "${{ steps.e2e.outcome }}" != "success" ]; then exit 1; fi

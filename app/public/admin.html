@@ -305,8 +305,11 @@ function renderEmergency() {
   $('emTable').innerHTML = `<tr><th>순위</th><th>팀</th><th class="num">총점</th></tr>` +
     rows.map((t, i) => `<tr><td>${rows.filter((x) => x.total > t.total).length + 1}위</td><td><span class="team-dot" style="background:${esc(t.color)};width:3vh;height:3vh"></span> ${esc(t.name)}</td><td class="num"><b>${t.total}</b></td></tr>`).join('');
 }
-$('emBtn').onclick = () => { $('emergency').style.display = 'block'; try { document.documentElement.requestFullscreen(); } catch {} };
-$('emClose').onclick = () => { $('emergency').style.display = 'none'; try { document.exitFullscreen(); } catch {} };
+// 전체화면은 브라우저가 거부할 수 있음(권한·iframe) → 실패해도 점수표는 그대로 표시
+const enterFs = () => { try { const p = document.documentElement.requestFullscreen?.(); if (p && p.catch) p.catch(() => {}); } catch {} };
+const exitFs = () => { try { if (document.fullscreenElement) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); } } catch {} };
+$('emBtn').onclick = () => { $('emergency').style.display = 'block'; enterFs(); };
+$('emClose').onclick = () => { $('emergency').style.display = 'none'; exitFs(); };
 addEventListener('keydown', (e) => { if (e.key === 'Escape') $('emergency').style.display = 'none'; });
 
 /* ---------- 정답지 ---------- */
