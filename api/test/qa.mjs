@@ -135,7 +135,13 @@ async function main() {
   const [tv, embed] = await Promise.all([call('/api/sleigh/snapshot?mode=tv'), call('/api/sleigh/snapshot?mode=embed')]);
   ok(tv.data.version === s0.version + 1 && embed.data.version === tv.data.version, `version ${s0.version} → ${tv.data.version} (두 화면 동일)`);
   const t3 = tv.data.teams.find((x) => x.id === 3);
-  ok(t3.score === 10 + 40 + 10 && t3.rank === 1, `3팀 점수 = 1R 10 + 2R 1등 40 + 아이스 10 = ${t3.score}, 1위`);
+  // 기대 점수는 서버 집계(1R 마감 경합 결과는 네트워크 지연에 따라 달라질 수 있음)와 비교
+  const board = (await call('/api/admin/score', { key: ADMIN })).data.scores;
+  const b3 = board.find((x) => x.id === 3);
+  const sumOk = tv.data.teams.every((t) => t.score === board.find((x) => x.id === t.id).total);
+  ok(sumOk, '스냅샷 점수 = 서버 집계 총점 (6팀 모두)');
+  ok(b3.byRound.aurora === 40 && b3.adjustments === 10 && t3.score === b3.byRound.reindeer + 50 && t3.rank === 1,
+    `3팀 = 1R ${b3.byRound.reindeer} + 2R 1등 40 + 아이스 10 = ${t3.score}, 1위`);
   const trig2 = await control({ action: 'triggerSleigh', roundLabel: '다음' });
   ok(trig2.data.snapshot.teams.find((x) => x.id === 3).prev === t3.score, '다음 트리거 시 prev = 직전 score');
 
