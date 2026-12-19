@@ -135,7 +135,13 @@
       return wrap('🔒 마감 & 정답 공개', body);
     },
     triggerSleigh: (label) => wrap('🚀 썰매 출발!', { action: 'triggerSleigh', roundLabel: label }),
-    startTimer: (minutes) => wrap(`⏰ ${minutes}분 카운트다운`, { action: 'setDeadline', minutes: Number(minutes) }),
+    startTimer: (minutes, seconds) => {
+      // startTimer(10) · startTimer(1, 30) · data-arg="1:30" (분:초)
+      let m = minutes, sec = seconds;
+      if (typeof m === 'string' && m.includes(':')) [m, sec] = m.split(':');
+      const total = (Number(m) || 0) * 60 + (Number(sec) || 0);
+      return wrap(`⏰ ${Math.floor(total / 60)}분 ${total % 60}초 카운트다운`, { action: 'setDeadline', seconds: total });
+    },
     clearTimer: () => wrap('카운트다운 해제', { action: 'setDeadline', deadlineAt: null }),
     renderBoard,
   };

@@ -101,7 +101,8 @@
           </div>
           <div class="row wrap-row" style="margin:8px 0">
             <b>카운트다운</b>
-            <input class="small-input" id="minInput" type="number" min="1" value="10"> 분
+            <input class="small-input" id="minInput" type="number" min="0" value="10"> 분
+            <input class="small-input" id="secInput" type="number" min="0" max="59" value="0"> 초
             <button class="btn small" id="setDl">시작</button>
             <button class="btn small ghost" id="clearDl">해제</button>
             <span class="muted" id="dlText"></span>
@@ -378,7 +379,13 @@ $('lockQ').onclick = async () => {
   showReveal(r);
 };
 $('pauseBtn').onclick = () => act(() => control({ action: 'setSubmissionsOpen', open: !D.state.submissionsOpen }));
-$('setDl').onclick = () => act(() => control({ action: 'setDeadline', minutes: Number($('minInput').value) }), '카운트다운 시작');
+$('setDl').onclick = () => {
+  const m = Math.max(0, Math.floor(Number($('minInput').value) || 0));
+  const sec = Math.max(0, Math.floor(Number($('secInput').value) || 0));
+  const total = m * 60 + sec;
+  if (total <= 0) return toast('분 또는 초를 입력하세요');
+  act(() => control({ action: 'setDeadline', seconds: total }), `카운트다운 시작 (${m}분 ${sec}초)`);
+};
 $('clearDl').onclick = () => act(() => control({ action: 'setDeadline', deadlineAt: null }), '카운트다운 해제');
 $('trigger').onclick = () => act(() => control({ action: 'triggerSleigh', roundLabel: $('roundLabel').value.trim() || `${RN[D.state.activeRound]} 종료` }), '🚀 썰매 출발!');
 $('adjBtn').onclick = () => {

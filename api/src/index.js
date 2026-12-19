@@ -864,7 +864,8 @@ async function handleControl(request, env, ctx, role) {
       return json({ ok: true, snapshot: snap });
     }
     case 'setDeadline': {
-      if (body.deadlineAt === null || body.minutes === 0) state.deadlineAt = null;
+      if (body.deadlineAt === null || body.minutes === 0 || body.seconds === 0) state.deadlineAt = null;
+      else if (body.seconds) state.deadlineAt = new Date(Date.now() + Math.max(1, Number(body.seconds)) * 1000).toISOString();
       else if (body.minutes) state.deadlineAt = new Date(Date.now() + Number(body.minutes) * 60000).toISOString();
       else if (body.deadlineAt) state.deadlineAt = new Date(body.deadlineAt).toISOString();
       await putState(env, state);

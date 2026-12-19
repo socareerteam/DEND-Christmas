@@ -171,10 +171,12 @@ async function main() {
   const lineup = await desk.newPage(); watch(lineup, 'lineup');
   await lineup.setViewportSize({ width: 1600, height: 900 });
   await lineup.goto(`${APP}/lineup`);
+  await admin.fill('#minInput', '1'); await admin.fill('#secInput', '30');
   await admin.click('#setDl');
   let dl = null;
   for (let i = 0; i < 20 && !dl; i++) { await sleep(300); dl = (await control({ action: 'getState' })).data.state.deadlineAt; }
   ok(!!dl, '운영 콘솔 카운트다운 시작 → 서버 반영');
+  { const left = (Date.parse(dl) - Date.now()) / 1000; ok(left > 80 && left <= 90, `카운트다운 1분 30초 입력 → 남은 ${left.toFixed(0)}초`); }
   await t1.fill('#s-input', '산타 정답');
   let popup = false;
   t1.context().once('page', () => { popup = true; });
@@ -187,6 +189,7 @@ async function main() {
   ok(await t1b.locator('#s-hideout').getAttribute('target') === null, '은신처 버튼: 같은 창 열기 (target 없음)');
   await t1b.screenshot({ path: `${SHOTS}/06-team-3r-done.png`, fullPage: true });
   ok(await waitText(hp, '#okLine', '정답 확인', 10000), '은신처 진입 → 3R 정답 자동 확인');
+  ok(await waitText(hp, '.final-notice', '선착순 라인업에 등록', 5000), '은신처: "최종 제출하기 버튼을 클릭해야 라인업 등록" 안내 표시');
   await hp.fill('#note', 'QC 한마디 테스트');
   await hp.click('#submitBtn');
   ok(await waitText(hp, '#doneTitle', '1등', 10000), '은신처 제출 → "전체 1등으로 도착"');

@@ -192,6 +192,13 @@ async function main() {
   ok(r1L.data.item_key === 'q1' && r1L.data.reveal === '정답1', '1R lockAndReveal → 현재 문항 마감·정답 반환');
   ok((await call('/api/team/state', { t: tokens[0] })).data.reindeer.find((q) => q.key === 'q1').answer === '정답1', '1R 마감 후: 팀 화면에 정답 공개');
 
+  console.log('\n[추가] 카운트다운 초 단위');
+  const tDl = Date.now();
+  const dlr = await control({ action: 'setDeadline', seconds: 90 });
+  const diff = (Date.parse(dlr.data.state.deadlineAt) - tDl) / 1000;
+  ok(diff > 88 && diff < 93, `setDeadline seconds:90 → 1분 30초 후 마감 (${diff.toFixed(1)}초)`);
+  await control({ action: 'setDeadline', deadlineAt: null });
+
   console.log('\n[추가] 1R 같은 정답 수 → 먼저 제출한 팀 우선');
   await reset();
   await control({ action: 'openQuestion', item_key: 'q1' });

@@ -62,7 +62,8 @@ document.body.classList.add(MODE);
 
 const W = 1600, H = 900;
 let CFG = null;
-let FORWARD = true;        // sleigh-config.json "direction" (forward | horizon)
+let FORWARD = true;
+let START_FROM_LINE = true; // sleigh-config.json "startFrom": "line"(기본, 매번 출발선에서) | "prev"(이전 위치에서)        // sleigh-config.json "direction" (forward | horizon)
 let snap = null;           // 현재 표시 중인 스냅샷
 let lastVersion = -1;
 let teamEls = {};          // id → { root, inner }
@@ -82,6 +83,7 @@ async function loadConfig() {
   const res = await fetch(ASSET + 'sleigh-config.json', { cache: 'no-cache' });
   CFG = await res.json();
   FORWARD = CFG.direction !== 'horizon';
+  START_FROM_LINE = CFG.startFrom !== 'prev';
   const hint = document.getElementById('dirHint');
   if (hint) hint.textContent = FORWARD ? '⬇ 점수 ↑ = 앞으로 전진' : '⬆ 점수 ↑ = 지평선으로 전진';
 }
@@ -240,16 +242,20 @@ function run() {
   cancelAnimationFrame(anim);
   const max = scoreMax(snap.teams);
   const dur = CFG.durationMs || 4200;
-  const start = performance.now();
+  // 출발 전: 모든 썰매를 출발선에 세운 뒤 잠깐 멈췄다가 출발
+  if (START_FROM_LINE) snap.teams.forEach((t) => { place(t.id, 0); teamEls[t.id].tag.textContent = '0점'; });
+  const start = performance.now() + (START_FROM_LINE ? (CFG.startDelayMs ?? 800) : 0);
   document.getElementById('label').textContent = `🛷 ${snap.roundLabel || '썰매 현황'}`;
   const frame = (now) => {
-    const k = Math.min(1, (now - start) / dur);
+    const k = Math.max(0, Math.min(1, (now - start) / dur));
     const e = ease(k);
     for (const t of snap.teams) {
-      const p = lerp(t.prev, t.score, e) / max;
-      const bob = Math.sin(k * Math.PI * 10 + t.id) * 5 * (1 - k) * (t.score !== t.prev ? 1 : 0);
+      // 썰매 출발: 매번 출발선(0점 위치)에서 출발해 현재 점수 위치까지 주행
+      const from = START_FROM_LINE ? 0 : t.prev;
+      const p = lerp(from, t.score, e) / max;
+      const bob = Math.sin(k * Math.PI * 10 + t.id) * 5 * (1 - k) * (t.score !== from ? 1 : 0);
       place(t.id, p, bob);
-      teamEls[t.id].tag.textContent = `${Math.round(lerp(t.prev, t.score, e))}점`;
+      teamEls[t.id].tag.textContent = `${Math.round(lerp(from, t.score, e))}점`;
     }
     if (k < 1) anim = requestAnimationFrame(frame);
     else renderChips();

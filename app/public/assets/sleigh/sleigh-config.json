@@ -1,7 +1,9 @@
 {
-  "_help": "좌표는 모두 비율(0~1). 무대는 1600x900 기준. 이 파일과 같은 폴더의 bg.webp, sleigh-1~6.png, flag-1~6.png 를 덮어쓰면 코드 수정 없이 반영됩니다. 파일이 없으면 자동으로 임시 플레이스홀더가 그려집니다. 아바타가 없거나 안 열리면 defaultAvatar(기본 루돌프)가 표시됩니다. sleigh·flag·bg·defaultAvatar 모두 .png/.webp/.svg 파일명을 그대로 적으면 됩니다. scoreMax 200 = 이 점수가 결승선. direction: forward(지평선에서 출발 → 점수가 오를수록 앞으로 다가옴) | horizon(앞에서 출발 → 지평선으로 멀어짐).",
+  "_help": "좌표는 모두 비율(0~1). 무대는 1600x900 기준. 이 파일과 같은 폴더의 bg.webp, sleigh-1~6.png, flag-1~6.png 를 덮어쓰면 코드 수정 없이 반영됩니다. 파일이 없으면 자동으로 임시 플레이스홀더가 그려집니다. 아바타가 없거나 안 열리면 defaultAvatar(기본 루돌프)가 표시됩니다. sleigh·flag·bg·defaultAvatar 모두 .png/.webp/.svg 파일명을 그대로 적으면 됩니다. scoreMax 200 = 이 점수가 결승선. direction: forward(지평선에서 출발 → 점수가 오를수록 앞으로 다가옴) | horizon(앞에서 출발 → 지평선으로 멀어짐). startFrom: line(썰매 출발 때마다 출발선에서 출발) | prev(이전 위치에서 이어서). startDelayMs: 출발선에 선 뒤 출발까지 대기(ms).",
   "durationMs": 4200,
   "direction": "forward",
+  "startFrom": "line",
+  "startDelayMs": 800,
   "track": {
     "startY": 0.8,
     "horizonY": 0.3,

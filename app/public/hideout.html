@@ -14,6 +14,7 @@
   .ok-line { background: var(--green-soft); border: 1px solid #bfe3cc; color: var(--green); font-weight: 800; text-align: center; padding: 12px; border-radius: 12px; margin-bottom: 12px; }
   .result { background: var(--gold-soft); border: 1.5px solid #f2d48a; text-align: center; padding: 24px 14px; }
   .result h2 { margin: 6px 0; font-size: 22px; }
+  .final-notice { background: #fff6d6; border: 1.5px solid #f2d48a; color: #5a4300; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-weight: 700; font-size: 15px; text-align: center; }
 </style>
 </head>
 <body>
@@ -39,6 +40,7 @@
     <div class="card">
       <b>염소에게 남기는 한마디</b> <span class="muted">(선택 · 최종 라인업 화면에 표시)</span>
       <input class="input" id="note" maxlength="80" placeholder='예: "1팀 썰매 최고! 산타 선물 되찾았다!"' style="margin:10px 0 12px">
+      <div class="final-notice">📢 <b>최종 제출하기</b> 버튼을 클릭해야 선착순 라인업에 등록됩니다.</div>
       <button class="btn red block" id="submitBtn">🎁 선물 되찾고 최종 제출하기!</button>
       <div class="feedback fb-bad center" id="err"></div>
     </div>
