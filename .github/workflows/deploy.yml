@@ -1,0 +1,72 @@
+# main 에 푸시하면 socareer team Cloudflare 계정으로 자동 배포
+# 필요한 GitHub 설정 (Settings → Secrets and variables → Actions)
+#   Secrets:   CLOUDFLARE_API_TOKEN  (권한: Workers Scripts Edit, D1 Edit, Workers KV Storage Edit, Cloudflare Pages Edit)
+#              CLOUDFLARE_ACCOUNT_ID
+#   Variables: API_BASE (선택, 예: https://dend-xmas-api.socareerteam.workers.dev) — 웹앱 config.js 에 주입
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.f.outputs.api }}
+      app: ${{ steps.f.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - id: f
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git rev-parse HEAD~1 >/dev/null 2>&1; then
+            echo "api=true" >> $GITHUB_OUTPUT; echo "app=true" >> $GITHUB_OUTPUT; exit 0
+          fi
+          CHANGED=$(git diff --name-only HEAD~1 HEAD)
+          echo "$CHANGED"
+          echo "api=$(echo "$CHANGED" | grep -q '^api/' && echo true || echo false)" >> $GITHUB_OUTPUT
+          echo "app=$(echo "$CHANGED" | grep -q '^app/' && echo true || echo false)" >> $GITHUB_OUTPUT
+
+  api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: api }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+      - name: D1 migrations (remote)
+        run: npx wrangler d1 migrations apply dend-xmas-db --remote
+      - name: Deploy Worker
+        run: npx wrangler deploy
+
+  app:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Inject API_BASE into config.js
+        if: vars.API_BASE != ''
+        run: |
+          printf 'window.XMAS_CONFIG = { API_BASE: "%s" };\n' "${{ vars.API_BASE }}" > app/public/config.js
+          cat app/public/config.js
+      - name: Deploy Pages
+        run: npx --yes wrangler@4 pages deploy app/public --project-name dend-xmas-app --branch main --commit-dirty=true

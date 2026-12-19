@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>답안 제출 창</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="team-name"><span class="team-dot" id="dot"></span>🛷 <span id="teamName">불러오는 중…</span></div>
+    <div class="badges" id="badges"></div>
+  </div>
+
+  <div id="deadline" class="card hidden center" style="padding:10px"><b>⏰ 남은 시간 <span id="deadlineText">--:--</span></b></div>
+
+  <!-- 대기 -->
+  <section id="v-lobby" class="card hidden">
+    <div class="big-msg"><div class="emoji">🎄</div><h2>곧 게임이 시작됩니다</h2><div class="muted">진행자 안내에 따라 라운드가 열리면 이 화면이 자동으로 바뀝니다.</div></div>
+  </section>
+
+  <!-- 1R 순록 -->
+  <section id="v-reindeer" class="card hidden">
+    <span class="label-chip chip-blue">1R 순록 마을 · 현재 진행 문항</span>
+    <div class="row">
+      <div class="qnum" id="r-q">문항 -</div>
+      <input class="input grow" id="r-input" placeholder="정답을 입력하세요" maxlength="200" autocomplete="off">
+      <button class="btn" id="r-btn">제출하기</button>
+    </div>
+    <div class="feedback" id="r-fb"></div>
+    <div class="muted" id="r-history" style="margin-top:8px"></div>
+  </section>
+
+  <!-- 2R 오로라 -->
+  <section id="v-aurora" class="card hidden" style="background:#faf8ff">
+    <span class="label-chip chip-violet">2R 오로라 언덕 · 추리 보고서</span>
+    <div class="row" id="a-form">
+      <input class="input grow" id="a-input" placeholder="추리 정답 입력… (오답 시 즉시 재제출)" maxlength="200" autocomplete="off">
+      <button class="btn violet" id="a-btn">보고서 제출</button>
+    </div>
+    <div class="feedback" id="a-fb"></div>
+  </section>
+
+  <!-- 3R 산타 -->
+  <section id="v-santa" class="card hidden" style="background:#fbfdfb">
+    <span class="label-chip chip-green">🏠 산타 마을 5개 집 진행판 · 팀원 실시간 공유</span>
+    <div class="row"><b class="grow" id="s-count">0/5 완료</b></div>
+    <div class="progress"><i id="s-bar" style="width:0%"></i></div>
+    <div id="s-houses"></div>
+    <div class="pieces-line" id="s-pieces"></div>
+    <a id="s-hideout" class="btn red block center hidden" style="text-decoration:none;margin-top:10px">🎁 은신처 최종 제출 바로가기 →</a>
+    <div class="muted center" id="s-hint" style="margin-top:8px">5개 집을 모두 맞히면 은신처 버튼이 열립니다.</div>
+  </section>
+
+  <!-- 종료 -->
+  <section id="v-ended" class="card hidden">
+    <div class="big-msg"><div class="emoji">🎅</div><h2>게임이 종료되었습니다</h2><div class="muted" id="e-msg">참여해 주셔서 감사합니다!</div></div>
+  </section>
+
+  <section id="v-error" class="card hidden">
+    <div class="big-msg"><div class="emoji">⚠️</div><h2>팀 링크를 확인해 주세요</h2><div class="muted" id="err-msg"></div></div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/config.js"></script>
+<script src="/common.js"></script>
+<script>
+const { api, poll, esc, qs, countdown } = Xmas;
+const token = qs('t');
+const HOUSES = { h1: '① 과자집', h2: '② 썰매 주차장', h3: '③ 대형 트리', h4: '④ 호두까기 인형', h5: '⑤ 스크루지 영감' };
+const ROUND_LABEL = { reindeer: '1R 순록', aurora: '2R 오로라', santa: '3R 산타' };
+const $ = (id) => document.getElementById(id);
+let S = null;            // 마지막 서버 상태
+let view = null;
+let clockOffset = 0;
+let poller;
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function show(id) {
+  for (const v of ['lobby', 'reindeer', 'aurora', 'santa', 'ended', 'error']) $('v-' + v).classList.toggle('hidden', v !== id);
+  view = id;
+}
+
+async function load() {
+  const d = await api('/api/team/state', { token });
+  S = d;
+  clockOffset = new Date(d.serverTime).getTime() - Date.now();
+  render();
+  const r = d.state.activeRound;
+  return (r === 'lobby' || r === 'ended') ? Math.max(10000, d.state.poll.team * 2) : d.state.poll.team;
+}
+
+function render() {
+  const d = S;
+  $('teamName').textContent = d.team.name;
+  $('dot').style.background = d.team.color;
+  document.title = `${d.team.name} · 답안 제출 창`;
+
+  const order = ['reindeer', 'aurora', 'santa'];
+  const cur = d.state.activeRound;
+  const curIdx = order.indexOf(cur);
+  $('badges').innerHTML = order.map((r, i) => {
+    const cls = r === cur ? 'on' : (cur === 'ended' || (curIdx > -1 && i < curIdx)) ? 'done' : '';
+    const icon = r === cur ? ' ●' : cls === 'done' ? ' ✓' : ' 🔒';
+    return `<span class="badge ${cls}">${ROUND_LABEL[r]}${icon}</span>`;
+  }).join('');
+
+  if (cur === 'reindeer') renderReindeer();
+  else if (cur === 'aurora') renderAurora();
+  else if (cur === 'santa') renderSanta();
+  else if (cur === 'ended') {
+    show('ended');
+    $('e-msg').textContent = d.hideout.done ? `🏆 우리 팀은 은신처에 전체 ${d.hideout.rank}등으로 도착했습니다!` : '참여해 주셔서 감사합니다!';
+  } else show('lobby');
+}
+
+/* ---------- 1R ---------- */
+let lastQ = null;
+function renderReindeer() {
+  show('reindeer');
+  const qKey = S.state.activeQuestion;
+  const q = S.reindeer.find((x) => x.key === qKey);
+  if (qKey !== lastQ) { $('r-input').value = ''; $('r-fb').textContent = ''; lastQ = qKey; }
+  $('r-q').textContent = qKey ? `문항 ${qKey.toUpperCase()}` : '문항 -';
+  const locked = !q || q.locked || !q.opened || !S.state.submissionsOpen;
+  $('r-input').disabled = locked;
+  $('r-btn').disabled = locked;
+  const fb = $('r-fb');
+  if (!qKey || !q) { fb.className = 'feedback fb-info'; fb.textContent = '다음 문항을 기다리는 중…'; }
+  else if (q.locked) {
+    $('r-btn').textContent = '🔒 마감됨';
+    fb.className = 'feedback ' + (q.correct ? 'fb-ok' : 'fb-bad');
+    fb.textContent = q.myAnswer == null ? '🔒 마감됨 · 제출하지 않았습니다' : q.correct ? `🎉 정답! (제출: ${q.myAnswer})` : `❌ 아쉬워요 (제출: ${q.myAnswer})`;
+  } else {
+    $('r-btn').textContent = '제출하기';
+    if (!S.state.submissionsOpen) { fb.className = 'feedback fb-info'; fb.textContent = '⏸ 운영진이 제출을 잠시 멈췄습니다'; }
+    else if (q.myAnswer != null) { fb.className = 'feedback fb-info'; fb.textContent = `📨 제출됨: ${q.myAnswer} · 정답 공개 전까지 다시 제출하면 수정됩니다`; }
+    else if (!fb.dataset.keep) { fb.className = 'feedback fb-info'; fb.textContent = '※ 정답 공개 시 입력창이 잠깁니다'; }
+  }
+  const done = S.reindeer.filter((x) => x.locked);
+  $('r-history').innerHTML = done.length
+    ? '지난 문항: ' + done.map((x) => `${x.key.toUpperCase()} ${x.correct ? '✅' : x.myAnswer == null ? '➖' : '❌'}`).join(' · ')
+    : '';
+}
+async function submitReindeer() {
+  const answer = $('r-input').value.trim();
+  if (!answer) return toast('정답을 입력하세요');
+  $('r-btn').disabled = true;
+  try {
+    await api('/api/submit/reindeer', { method: 'POST', token, body: { item_key: S.state.activeQuestion, answer } });
+    toast('📨 제출되었습니다');
+  } catch (e) {
+    toast(e.code === 'LOCKED' ? '🔒 이미 마감된 문항입니다' : e.message);
+  }
+  poller.now();
+}
+
+/* ---------- 2R ---------- */
+function renderAurora() {
+  show('aurora');
+  const a = S.aurora;
+  const fb = $('a-fb');
+  if (a.solved) {
+    $('a-form').classList.add('hidden');
+    fb.className = 'feedback fb-ok'; fb.innerHTML = `🎉 임무 성공! <b>(${a.rank}등)</b>`;
+  } else {
+    $('a-form').classList.remove('hidden');
+    const closed = a.locked || !a.opened || !S.state.submissionsOpen;
+    $('a-input').disabled = closed; $('a-btn').disabled = closed;
+    if (a.locked) { fb.className = 'feedback fb-info'; fb.textContent = '🔒 2R이 마감되었습니다'; }
+    else if (!a.opened) { fb.className = 'feedback fb-info'; fb.textContent = '라운드가 곧 열립니다'; }
+  }
+}
+async function submitAurora() {
+  const answer = $('a-input').value.trim();
+  if (!answer) return toast('추리 답안을 입력하세요');
+  $('a-btn').disabled = true;
+  const fb = $('a-fb');
+  try {
+    const r = await api('/api/submit/aurora', { method: 'POST', token, body: { answer } });
+    if (r.correct) { fb.className = 'feedback fb-ok'; fb.innerHTML = `🎉 임무 성공! <b>(${r.rank}등)</b>`; }
+    else { fb.className = 'feedback fb-bad'; fb.textContent = '❌ 재분석 필요! 다시 추리해 보세요'; $('a-input').select(); }
+  } catch (e) { toast(e.message); }
+  $('a-btn').disabled = false;
+  poller.now();
+}
+
+/* ---------- 3R ---------- */
+function renderSanta() {
+  show('santa');
+  const s = S.santa;
+  $('s-count').textContent = `${s.solvedCount}/${s.total} 완료`;
+  $('s-bar').style.width = s.total ? `${(s.solvedCount / s.total) * 100}%` : '0%';
+  const box = $('s-houses');
+  // 입력 중인 값을 지키기 위해 행은 한 번만 만들고 상태만 갱신
+  for (const h of s.houses) {
+    let el = document.getElementById('house-' + h.key);
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'house-' + h.key; el.className = 'house';
+      el.innerHTML = `<div class="house-name">${esc(HOUSES[h.key] || h.key)}</div>
+        <input class="input grow" placeholder="집 정답 입력…" maxlength="200" autocomplete="off">
+        <button class="btn small">제출</button><div class="grow done-msg hidden"></div>`;
+      const input = el.querySelector('input');
+      const btn = el.querySelector('button');
+      btn.onclick = () => submitSanta(h.key, input, btn);
+      input.onkeydown = (e) => { if (e.key === 'Enter') btn.click(); };
+      box.appendChild(el);
+    }
+    const input = el.querySelector('input'); const btn = el.querySelector('button'); const msg = el.querySelector('.done-msg');
+    el.classList.toggle('solved', h.solved);
+    input.classList.toggle('hidden', h.solved); btn.classList.toggle('hidden', h.solved);
+    msg.classList.toggle('hidden', !h.solved);
+    if (h.solved) msg.innerHTML = `✅ 완료 · 조각 <span class="piece">[ ${esc(h.piece)} ]</span>`;
+    const closed = h.locked || !h.opened || !S.state.submissionsOpen;
+    input.disabled = closed; btn.disabled = closed;
+  }
+  $('s-pieces').innerHTML = s.houses.map((h) => `<span class="${h.solved ? 'lit' : ''}">${h.solved ? esc(h.piece) : '?'}</span>`).join('');
+  const link = $('s-hideout');
+  link.classList.toggle('hidden', !s.unlockHideout || S.hideout.done);
+  link.href = `/hideout?t=${encodeURIComponent(token)}`;
+  $('s-hint').textContent = S.hideout.done ? `🏆 은신처 도착 완료 · 전체 ${S.hideout.rank}등` : s.unlockHideout ? '모든 집 완료! 은신처로 출발하세요' : '5개 집을 모두 맞히면 은신처 버튼이 열립니다.';
+}
+async function submitSanta(key, input, btn) {
+  const answer = input.value.trim();
+  if (!answer) return toast('정답을 입력하세요');
+  btn.disabled = true;
+  try {
+    const r = await api('/api/submit/santa', { method: 'POST', token, body: { item_key: key, answer } });
+    if (r.correct) { toast(`✅ 정답! 조각 [ ${r.piece} ] 획득`); input.value = ''; }
+    else { toast('❌ 오답이에요. 다시 찾아보세요'); input.select(); }
+  } catch (e) { toast(e.message); }
+  btn.disabled = false;
+  poller.now();
+}
+
+/* ---------- 카운트다운 ---------- */
+setInterval(() => {
+  const c = S && countdown(S.state.deadlineAt, clockOffset);
+  $('deadline').classList.toggle('hidden', !c);
+  if (c) $('deadlineText').textContent = c.text;
+}, 500);
+
+$('r-btn').onclick = submitReindeer;
+$('r-input').onkeydown = (e) => { if (e.key === 'Enter') submitReindeer(); };
+$('a-btn').onclick = submitAurora;
+$('a-input').onkeydown = (e) => { if (e.key === 'Enter') submitAurora(); };
+
+if (!token) { show('error'); $('err-msg').textContent = '링크에 팀 토큰(?t=)이 없습니다. 노션 팀 페이지의 답안 제출 창에서 접속하세요.'; }
+else {
+  poller = poll(async () => {
+    try { return await load(); }
+    catch (e) {
+      if (e.status === 401) { show('error'); $('err-msg').textContent = e.message; return 60000; }
+      throw e;
+    }
+  }, 5000);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+{
+  "_help": "좌표는 모두 비율(0~1). 무대는 1600x900 기준. 이 파일과 같은 폴더의 bg.webp, sleigh-1~6.png, flag-1~6.png 를 덮어쓰면 코드 수정 없이 반영됩니다. 파일이 없으면 자동으로 임시 플레이스홀더가 그려집니다.",
+  "durationMs": 4200,
+  "track": {
+    "startY": 0.8,
+    "horizonY": 0.3,
+    "minScale": 0.34,
+    "maxScale": 0.86,
+    "vanishX": 0.5,
+    "convergence": 0.62
+  },
+  "scoreMax": "auto",
+  "scoreMaxMin": 100,
+  "autoHeadroom": 1.12,
+  "lanes": [
+    0.1,
+    0.26,
+    0.42,
+    0.58,
+    0.74,
+    0.9
+  ],
+  "sleigh": {
+    "width": 250,
+    "height": 170
+  },
+  "flag": {
+    "width": 64,
+    "height": 96,
+    "x": 0.86,
+    "y": 0.05
+  },
+  "avatarSlots": [
+    {
+      "x": 0.22,
+      "y": 0.3,
+      "size": 0.17
+    },
+    {
+      "x": 0.36,
+      "y": 0.24,
+      "size": 0.17
+    },
+    {
+      "x": 0.5,
+      "y": 0.21,
+      "size": 0.17
+    },
+    {
+      "x": 0.64,
+      "y": 0.24,
+      "size": 0.17
+    },
+    {
+      "x": 0.78,
+      "y": 0.3,
+      "size": 0.17
+    }
+  ],
+  "sleighs": [
+    {
+      "id": 1
+    },
+    {
+      "id": 2
+    },
+    {
+      "id": 3
+    },
+    {
+      "id": 4
+    },
+    {
+      "id": 5
+    },
+    {
+      "id": 6
+    }
+  ],
+  "assets": {
+    "bg": "bg.webp",
+    "sleigh": "sleigh-{id}.png",
+    "flag": "flag-{id}.png"
+  }
+}

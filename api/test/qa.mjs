@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+/**
+ * 필수 QA 4항목 + 보안 점검 자동 테스트
+ *
+ *   로컬:  npm run dev  (다른 터미널)  →  npm run test:qa
+ *   원격:  BASE=https://dend-xmas-api.socareerteam.workers.dev ADMIN_KEY=... npm run test:qa
+ *          (⚠️ 원격 실행 시 resetGame 으로 제출·점수가 초기화됩니다. 행사 당일에는 실행 금지)
+ *
+ * 팀 토큰은 seed/team-urls.generated.txt 에서 읽습니다.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const BASE = (process.env.BASE || 'http://localhost:8787').replace(/\/$/, '');
+const ADMIN = process.env.ADMIN_KEY || 'local-admin-secret';
+const PRESENTER = process.env.PRESENTER_KEY || 'local-presenter';
+const RUNS = Number(process.env.RUNS || 15);
+
+const here = dirname(fileURLToPath(import.meta.url));
+const tokens = readFileSync(join(here, '..', 'seed', 'team-urls.generated.txt'), 'utf8')
+  .trim().split('\n').map((l) => l.split('?t=')[1]);
+if (tokens.length !== 6) throw new Error('team-urls.generated.txt 에 6팀 토큰이 필요합니다');
+
+let pass = 0; let fail = 0;
+const ok = (cond, msg) => { if (cond) { pass++; console.log(`  ✅ ${msg}`); } else { fail++; console.log(`  ❌ ${msg}`); } };
+
+async function call(path, { method = 'GET', body, key, t } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (key) headers['X-Admin-Key'] = key;
+  if (t) headers['X-Team-Token'] = t;
+  const res = await fetch(BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  let data = null;
+  try { data = await res.json(); } catch { /* */ }
+  return { status: res.status, data };
+}
+const control = (body, key = ADMIN) => call('/api/admin/control', { method: 'POST', body, key });
+const reset = () => control({ action: 'resetGame', confirm: 'RESET' });
+
+async function main() {
+  console.log(`\nQA 대상: ${BASE}\n`);
+
+  console.log('[0] 기본 · 보안');
+  const h = await call('/api/health');
+  ok(h.status === 200, '/api/health 200');
+  ok(h.data?.notionBackup === false, 'NOTION_TOKEN 미설정 상태 (노션 백업 비활성)');
+  ok((await call('/api/team/state?t=wrong-token-wrong-token')).status === 401, '잘못된 팀 토큰 → 401');
+  ok((await call('/api/admin/score')).status === 401, '운영진 키 없이 /admin API → 401');
+  ok((await call('/api/admin/answers', { key: PRESENTER })).status === 403, '진행자 키로 정답지 조회 → 403');
+  ok((await control({ action: 'resetGame', confirm: 'RESET' }, PRESENTER)).status === 403, '진행자 키로 초기화 → 403');
+  await reset();
+  const st = await call('/api/team/state', { t: tokens[0] });
+  ok(st.status === 200 && !JSON.stringify(st.data).includes('정답1'), '팀 상태 응답에 정답 문자열 없음');
+
+  console.log(`\n[QA ①] 6팀 동시 제출 원자적 순위 — 오로라·은신처 각 ${RUNS}회 반복 (팀당 동시 3중 제출 포함)`);
+  let dupFree = true; let rankOk = true;
+  for (let run = 0; run < RUNS; run++) {
+    await reset();
+    await control({ action: 'setRound', round: 'aurora' });
+    const reqs = [];
+    for (const t of tokens) for (let k = 0; k < 3; k++) reqs.push(call('/api/submit/aurora', { method: 'POST', t, body: { answer: k === 1 ? '오로라 정답' : '오로라정답' } }));
+    await Promise.all(reqs);
+    const log = (await call('/api/admin/score', { key: ADMIN })).data.log.filter((r) => r.round === 'aurora' && r.is_correct);
+    const ranks = log.map((r) => r.rank).sort((a, b) => a - b);
+    if (log.length !== 6) dupFree = false;
+    if (ranks.join() !== '1,2,3,4,5,6') rankOk = false;
+  }
+  ok(dupFree, '오로라: 팀당 정답 1건 (중복 0건)');
+  ok(rankOk, '오로라: 등수 1~6 정확히 1번씩');
+
+  let hDup = true; let hRank = true; let gateOk = true;
+  for (let run = 0; run < RUNS; run++) {
+    await reset();
+    await control({ action: 'setRound', round: 'santa' });
+    if (run === 0) {
+      const early = await call('/api/submit/hideout', { method: 'POST', t: tokens[0], body: { note: 'x' } });
+      gateOk = early.status === 403;
+    }
+    const answers = { h1: '과자', h2: '주차', h3: '트리', h4: '호두', h5: '스크루지' };
+    await Promise.all(tokens.flatMap((t) => Object.entries(answers).map(([k, a]) =>
+      call('/api/submit/santa', { method: 'POST', t, body: { item_key: k, answer: a } }))));
+    await Promise.all(tokens.flatMap((t, i) => [0, 1].map(() =>
+      call('/api/submit/hideout', { method: 'POST', t, body: { note: `${i + 1}팀 한마디` } }))));
+    const lineup = (await call('/api/hideout/lineup')).data.arrivals;
+    if (lineup.length !== 6) hDup = false;
+    if (lineup.map((a) => a.rank).join() !== '1,2,3,4,5,6') hRank = false;
+  }
+  ok(gateOk, '은신처: 5/5 미완료 팀 제출 → 403 (서버 재검증)');
+  ok(hDup, '은신처: 팀당 도착 1건 (중복 0건)');
+  ok(hRank, '은신처: 최종 등수 1~6 정확히 1번씩');
+
+  console.log('\n[QA ②] 순록 문항 마감 후 추가 제출 403');
+  await reset();
+  await control({ action: 'openQuestion', item_key: 'q1' });
+  const before = await call('/api/submit/reindeer', { method: 'POST', t: tokens[0], body: { item_key: 'q1', answer: '정답1' } });
+  ok(before.status === 200 && before.data.correct === undefined, '마감 전 제출 200 (정오 비공개)');
+  // 마감 요청과 동시에 6팀이 연속 제출 → 마감 시각 이후 저장된 답안이 0건이어야 함
+  let stop = false;
+  const flood = tokens.map(async (t) => {
+    const out = [];
+    while (!stop) {
+      const r = await call('/api/submit/reindeer', { method: 'POST', t, body: { item_key: 'q1', answer: '정답1' } });
+      out.push({ status: r.status, at: r.data?.at });
+    }
+    return out;
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  const lock = await control({ action: 'lockQuestion', item_key: 'q1' });
+  const lockedAt = lock.data.state.updatedAt;
+  const t0 = Date.now();
+  const after = await call('/api/submit/reindeer', { method: 'POST', t: tokens[1], body: { item_key: 'q1', answer: '정답1' } });
+  const dt = Date.now() - t0;
+  await new Promise((r) => setTimeout(r, 300));
+  stop = true;
+  const results = (await Promise.all(flood)).flat();
+  const acceptedAfterLock = results.filter((r) => r.status === 200 && r.at && r.at > lockedAt).length;
+  ok(lock.data.reveal === '정답1', '마감 응답에 진행자용 정답 공개 값 포함');
+  ok(after.status === 403 && after.data.error === 'LOCKED', `마감 직후 제출 403 LOCKED (응답 ${dt}ms)`);
+  ok(acceptedAfterLock === 0, `마감 경합 중 ${results.length}건 제출 → 마감 이후 저장 0건`);
+  const st2 = await call('/api/team/state', { t: tokens[0] });
+  ok(st2.data.reindeer.find((q) => q.key === 'q1')?.correct === true, '마감 후 팀 화면에 정오 공개');
+  ok((await call('/api/submit/reindeer', { method: 'POST', t: tokens[0], body: { item_key: 'q2', answer: 'x' } })).status === 403, '열리지 않은 문항 제출 → 403');
+
+  console.log('\n[QA ③] 썰매 출발 트리거 → 스냅샷 version 상승 (tv·embed 공통 소스)');
+  await control({ action: 'setRound', round: 'aurora' });
+  await call('/api/submit/aurora', { method: 'POST', t: tokens[2], body: { answer: '오로라정답' } });
+  await call('/api/admin/score', { method: 'POST', key: ADMIN, body: { team_ids: [1, 2, 3, 4, 5, 6], delta: 10, category: 'icebreaking', reason: '아이스브레이킹' } });
+  const s0 = (await call('/api/sleigh/snapshot')).data;
+  const trig = await control({ action: 'triggerSleigh', roundLabel: '2R 오로라 언덕 종료' }, PRESENTER);
+  ok(trig.status === 200, '진행자 키로 triggerSleigh 허용');
+  const [tv, embed] = await Promise.all([call('/api/sleigh/snapshot?mode=tv'), call('/api/sleigh/snapshot?mode=embed')]);
+  ok(tv.data.version === s0.version + 1 && embed.data.version === tv.data.version, `version ${s0.version} → ${tv.data.version} (두 화면 동일)`);
+  const t3 = tv.data.teams.find((x) => x.id === 3);
+  ok(t3.score === 10 + 40 + 10 && t3.rank === 1, `3팀 점수 = 1R 10 + 2R 1등 40 + 아이스 10 = ${t3.score}, 1위`);
+  const trig2 = await control({ action: 'triggerSleigh', roundLabel: '다음' });
+  ok(trig2.data.snapshot.teams.find((x) => x.id === 3).prev === t3.score, '다음 트리거 시 prev = 직전 score');
+
+  console.log('\n[QA ④] NOTION_TOKEN 미설정 상태에서 전체 흐름 무중단');
+  ok(fail === 0, '위 모든 흐름이 노션 없이 성공');
+
+  await reset();
+  console.log(`\n결과: ${pass} 통과 / ${fail} 실패\n`);
+  process.exit(fail ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

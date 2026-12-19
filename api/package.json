@@ -1,0 +1,17 @@
+{
+  "name": "dend-xmas-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "db:migrate:local": "wrangler d1 migrations apply dend-xmas-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply dend-xmas-db --remote",
+    "seed:teams": "node scripts/seed-teams.mjs",
+    "seed:avatars": "node scripts/seed-avatars.mjs",
+    "deploy": "wrangler deploy",
+    "test:qa": "node test/qa.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.40.0"
+  }
+}

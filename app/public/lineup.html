@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>은신처 선착순 라인업</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f1512; color: #fff; font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif; overflow: hidden; }
+  .stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .board { width: 1600px; height: 900px; flex-shrink: 0; transform-origin: center; display: flex; flex-direction: column; padding: 48px 64px; box-sizing: border-box;
+    background: radial-gradient(1200px 500px at 50% -10%, #1f3b2d 0%, #0f1512 60%); }
+  header { display: flex; justify-content: space-between; align-items: center; background: #1b211e; border-radius: 22px; padding: 22px 34px; margin-bottom: 26px; }
+  header h1 { margin: 0; font-size: 44px; font-weight: 900; letter-spacing: -1px; }
+  .timer { background: #d6403a; padding: 10px 22px; border-radius: 999px; font-size: 32px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .timer.hidden { display: none; }
+  .rows { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+  .row { flex: 1; display: flex; align-items: center; gap: 28px; padding: 0 34px; border-radius: 18px; background: #171d1a; border: 2px solid #232b27; font-size: 34px; transition: background .4s; }
+  .row.arrived { background: #fff8e6; color: #1d2520; border-color: #f2d48a; }
+  .row.fresh { animation: pop 1.2s ease-out; }
+  @keyframes pop { 0% { transform: scale(.94); box-shadow: 0 0 0 0 rgba(242,212,138,.9); } 40% { transform: scale(1.02); } 100% { transform: scale(1); box-shadow: 0 0 0 30px rgba(242,212,138,0); } }
+  .rank { width: 120px; font-weight: 900; font-size: 40px; }
+  .name { width: 420px; font-weight: 900; display: flex; align-items: center; gap: 14px; }
+  .dot { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; }
+  .note { flex: 1; font-size: 30px; color: #6b5a2c; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .time { font-variant-numeric: tabular-nums; font-weight: 800; background: rgba(0,0,0,.06); padding: 8px 16px; border-radius: 12px; font-size: 28px; }
+  .waiting { color: #5d6862; font-weight: 700; }
+  footer { margin-top: 18px; text-align: center; color: #7d8a83; font-size: 20px; }
+</style>
+</head>
+<body>
+<div class="stage"><div class="board" id="board">
+  <header><h1>🏆 산타 은신처 도착! 실시간 선착순 라인업</h1><div class="timer hidden" id="timer">--:--</div></header>
+  <div class="rows" id="rows"></div>
+  <footer>은신처 제출 즉시 1~6등이 자동 갱신됩니다</footer>
+</div></div>
+<script src="/config.js"></script>
+<script src="/common.js"></script>
+<script>
+const { api, poll, esc, kstTime, countdown } = Xmas;
+const medals = ['🥇', '🥈', '🥉'];
+let seen = new Set();
+let first = true;
+let data = null;
+let offset = 0;
+
+function fit() {
+  const s = Math.min(innerWidth / 1600, innerHeight / 900);
+  document.getElementById('board').style.transform = `scale(${s})`;
+}
+addEventListener('resize', fit); fit();
+
+function render() {
+  const total = data.totalTeams || 6;
+  let html = '';
+  for (let i = 1; i <= total; i++) {
+    const a = data.arrivals.find((x) => x.rank === i);
+    if (a) {
+      const fresh = !first && !seen.has(a.team_id);
+      html += `<div class="row arrived ${fresh ? 'fresh' : ''}">
+        <div class="rank">${medals[i - 1] || ''} ${i}등</div>
+        <div class="name"><span class="dot" style="background:${esc(a.color)}"></span>${esc(a.name)}</div>
+        <div class="note">${a.note ? '“' + esc(a.note) + '”' : ''}</div>
+        <div class="time">${kstTime(a.created_at)}</div></div>`;
+    } else {
+      html += `<div class="row"><div class="rank" style="color:#5d6862">${i}등</div><div class="waiting">도착 대기 중…</div></div>`;
+    }
+  }
+  document.getElementById('rows').innerHTML = html;
+  seen = new Set(data.arrivals.map((a) => a.team_id));
+  first = false;
+}
+
+setInterval(() => {
+  const c = data && countdown(data.deadlineAt, offset);
+  const el = document.getElementById('timer');
+  el.classList.toggle('hidden', !c);
+  if (c) el.textContent = `⏰ ${c.text} 남음`;
+}, 500);
+
+poll(async () => {
+  const d = await api('/api/hideout/lineup');
+  offset = new Date(d.serverTime).getTime() - Date.now();
+  const changed = !data || JSON.stringify(d.arrivals) !== JSON.stringify(data.arrivals);
+  data = d;
+  if (changed) render();
+  return d.poll;
+}, 4000);
+</script>
+</body>
+</html>

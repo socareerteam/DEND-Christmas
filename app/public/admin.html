@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>운영팀 백스테이지</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .wrap { max-width: 1280px; }
+  .head { display: flex; justify-content: space-between; align-items: center; background: #1d2520; color: #fff; padding: 14px 18px; border-radius: 14px; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
+  .head h1 { font-size: 18px; margin: 0; }
+  .pill { background: #2f7d4f; padding: 5px 12px; border-radius: 999px; font-weight: 800; font-size: 13px; }
+  .pill.warn { background: #d6403a; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  h3 { margin: 0 0 10px; font-size: 15px; }
+  .btnrow { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .btn.sel { outline: 3px solid var(--gold); }
+  .log { max-height: 380px; overflow: auto; font-size: 13px; }
+  .log div { padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  td input, td textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+  td textarea { min-height: 34px; resize: vertical; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tab { padding: 8px 14px; border-radius: 10px; background: #efede6; font-weight: 800; border: 0; }
+  .tab.on { background: var(--ink); color: #fff; }
+  .reveal { background: var(--gold-soft); border: 1px solid #f2d48a; padding: 10px; border-radius: 10px; margin-top: 8px; font-weight: 700; }
+  #emergency { position: fixed; inset: 0; background: #0f1512; color: #fff; z-index: 100; display: none; padding: 4vh 5vw; }
+  #emergency table td, #emergency table th { font-size: 4.2vh; color: #fff; border-color: #2a332e; padding: 1.4vh 1vw; }
+  #emergency h2 { font-size: 5vh; margin: 0 0 2vh; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .small-input { width: 80px; padding: 7px; border: 1px solid var(--line); border-radius: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="login" class="card" style="max-width:420px;margin:60px auto">
+    <h3>🔐 운영팀 백스테이지</h3>
+    <p class="muted">ADMIN_SECRET 을 입력하세요. 이 브라우저 탭에만 임시 저장됩니다.</p>
+    <input class="input" id="keyInput" type="password" placeholder="운영진 키" autocomplete="off">
+    <button class="btn block" id="loginBtn" style="margin-top:10px">입장</button>
+    <div class="feedback fb-bad" id="loginErr"></div>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="head">
+      <h1>🎅 운영팀 백스테이지 콘솔</h1>
+      <div class="row wrap-row">
+        <span class="pill" id="roundPill">-</span>
+        <span class="pill" id="openPill">제출 가능</span>
+        <span class="pill" id="notionPill" style="background:#555">노션 백업 OFF</span>
+        <button class="btn small gold" id="emBtn">📽 비상 점수표</button>
+        <button class="btn small ghost" id="logoutBtn">나가기</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab on" data-tab="play">진행 · 점수 · 로그</button>
+      <button class="tab" data-tab="answers">정답지</button>
+      <button class="tab" data-tab="teams">팀 · 아바타 · 링크</button>
+      <button class="tab" data-tab="settings">점수 설정 · 초기화</button>
+    </div>
+
+    <!-- 진행 -->
+    <div data-pane="play">
+      <div class="grid">
+        <div class="card">
+          <h3>① 라운드 · 썰매 수동 제어</h3>
+          <div class="btnrow" id="roundBtns"></div>
+          <div class="row wrap-row" style="margin-bottom:8px">
+            <b>1R 문항</b>
+            <select id="qSel" class="small-input" style="width:90px"></select>
+            <button class="btn small" id="openQ">▶ 문항 열기</button>
+            <button class="btn small red" id="lockQ">🔒 마감 & 정답 공개</button>
+          </div>
+          <div id="revealBox"></div>
+          <div class="row wrap-row" style="margin:8px 0">
+            <button class="btn small ghost" data-lock="aurora">2R 마감</button>
+            <button class="btn small ghost" data-lock="santa">3R 마감</button>
+            <button class="btn small ghost" id="pauseBtn">⏸ 제출 일시정지</button>
+          </div>
+          <div class="row wrap-row" style="margin:8px 0">
+            <b>카운트다운</b>
+            <input class="small-input" id="minInput" type="number" min="1" value="10"> 분
+            <button class="btn small" id="setDl">시작</button>
+            <button class="btn small ghost" id="clearDl">해제</button>
+            <span class="muted" id="dlText"></span>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <input class="input grow" id="roundLabel" placeholder="썰매 라벨 (예: 2R 오로라 언덕 종료)">
+            <button class="btn red" id="trigger">🚀 썰매 출발</button>
+          </div>
+          <div class="muted" id="snapInfo" style="margin-top:6px"></div>
+        </div>
+
+        <div class="card">
+          <h3>② 6팀 점수 · 아이스브레이킹 +10 · 보정</h3>
+          <table id="scoreTable"></table>
+          <div class="row wrap-row" style="margin-top:10px">
+            <select id="adjTeam" class="small-input" style="width:110px"></select>
+            <input class="small-input" id="adjDelta" type="number" placeholder="±점수">
+            <input class="input grow" id="adjReason" placeholder="사유 (예: 보너스, 오채점 보정)" style="padding:8px">
+            <button class="btn small" id="adjBtn">기록</button>
+          </div>
+          <div class="log" id="adjLog" style="max-height:140px;margin-top:8px"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>④ 실시간 제출 로그</h3>
+        <div class="log" id="subLog"></div>
+      </div>
+    </div>
+
+    <!-- 정답지 -->
+    <div data-pane="answers" class="hidden">
+      <div class="card">
+        <h3>③ 1R~3R 정답지 실시간 편집 <span class="muted">(복수 정답은 쉼표 또는 줄바꿈 · 저장 즉시 채점에 반영 · 띄어쓰기/대소문자/문장부호는 자동 무시)</span></h3>
+        <table id="ansTable"></table>
+        <div class="row" style="margin-top:10px">
+          <button class="btn small ghost" id="addRow">+ 행 추가</button>
+          <button class="btn small green" id="saveAns">💾 전체 저장</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 팀 -->
+    <div data-pane="teams" class="hidden">
+      <div class="card">
+        <h3>팀 이름 · 썰매 색 · 루돌프 아바타 5인 (D-1 시딩)</h3>
+        <table id="teamTable"></table>
+        <div class="row" style="margin-top:10px"><button class="btn small green" id="saveTeams">💾 팀 정보 저장</button></div>
+        <details style="margin-top:12px"><summary class="muted">JSON 일괄 붙여넣기</summary>
+          <textarea id="bulkJson" class="input" style="min-height:120px;margin-top:8px;font-size:13px" placeholder='[{"id":1,"avatars":["https://...","...","...","...","..."]}]'></textarea>
+          <button class="btn small" id="bulkBtn" style="margin-top:6px">일괄 등록</button>
+        </details>
+      </div>
+      <div class="card">
+        <h3>팀 링크 재발급</h3>
+        <p class="muted">토큰은 해시로만 저장되어 기존 링크를 다시 보여줄 수 없습니다. 재발급하면 기존 링크는 즉시 무효가 되니 노션 임베드를 새 URL로 교체하세요.</p>
+        <div class="btnrow" id="rotateBtns"></div>
+        <div id="rotateOut"></div>
+      </div>
+    </div>
+
+    <!-- 설정 -->
+    <div data-pane="settings" class="hidden">
+      <div class="card">
+        <h3>점수 규칙 <span class="muted">(변경 내용은 이후 제출부터 적용)</span></h3>
+        <div class="row wrap-row" style="gap:16px">
+          <label>1R 문항당 기본 <input class="small-input" id="scR" type="number"></label>
+          <label>3R 집당 기본 <input class="small-input" id="scS" type="number"></label>
+        </div>
+        <div style="margin-top:8px">2R 1~6등 <input class="input" id="scA" placeholder="40,30,25,20,15,10"></div>
+        <div style="margin-top:8px">은신처 1~6등 <input class="input" id="scH" placeholder="100,90,80,70,60,50"></div>
+        <h3 style="margin-top:16px">조회 주기 (ms) <span class="muted">— 무료 플랜 하루 요청 10만 건 안에서 조정</span></h3>
+        <div class="row wrap-row" style="gap:16px">
+          <label>팀 화면 <input class="small-input" id="pT" type="number"></label>
+          <label>썰매(embed) <input class="small-input" id="pS" type="number"></label>
+          <label>라인업 <input class="small-input" id="pL" type="number"></label>
+        </div>
+        <button class="btn small green" id="saveScoring" style="margin-top:12px">💾 저장</button>
+      </div>
+      <div class="card" style="border-color:#f3c1bd">
+        <h3>⚠️ 위험 구역</h3>
+        <p class="muted">리허설 초기화: 제출·보정·문항 개방 상태·썰매 스냅샷 삭제 (팀·정답지·점수설정 유지)</p>
+        <button class="btn small red" id="resetBtn">리허설 데이터 초기화</button>
+        <p class="muted" style="margin-top:14px">행사 종료: 모든 팀 링크 무효화</p>
+        <button class="btn small red" id="revokeBtn">모든 팀 링크 무효화</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="emergency">
+  <div class="row" style="justify-content:space-between"><h2>🎄 실시간 팀 점수</h2><button class="btn ghost" id="emClose">닫기 (Esc)</button></div>
+  <table id="emTable"></table>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/config.js"></script>
+<script src="/common.js"></script>
+<script>
+const { api, poll, esc, kstTime, store, countdown } = Xmas;
+const $ = (id) => document.getElementById(id);
+let KEY = store('xmas_admin_key') || '';
+let D = null;
+let answers = [];
+let offset = 0;
+const RN = { lobby: '대기', reindeer: '1R 순록', aurora: '2R 오로라', santa: '3R 산타', ended: '종료', hideout: '은신처' };
+
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400); }
+const A = (path, opt = {}) => api(path, { ...opt, adminKey: KEY });
+const control = (body) => A('/api/admin/control', { method: 'POST', body });
+
+async function act(fn, okMsg) {
+  try { const r = await fn(); if (okMsg) toast(okMsg); await refresh(); return r; }
+  catch (e) { toast('⚠️ ' + e.message); if (e.status === 401) logout(); }
+}
+
+/* ---------- 로그인 ---------- */
+async function login(k) {
+  KEY = k;
+  try {
+    await A('/api/admin/score');
+    store('xmas_admin_key', k);
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+    start();
+  } catch (e) { $('loginErr').textContent = e.status === 401 || e.status === 403 ? '키가 올바르지 않습니다 (진행자 키로는 콘솔을 쓸 수 없습니다)' : e.message; }
+}
+function logout() { store('xmas_admin_key', null); location.reload(); }
+$('loginBtn').onclick = () => login($('keyInput').value.trim());
+$('keyInput').onkeydown = (e) => { if (e.key === 'Enter') $('loginBtn').click(); };
+$('logoutBtn').onclick = logout;
+
+/* ---------- 탭 ---------- */
+document.querySelectorAll('.tab').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('[data-pane]').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== b.dataset.tab));
+  if (b.dataset.tab === 'answers') loadAnswers();
+  if (b.dataset.tab === 'teams') renderTeams();
+  if (b.dataset.tab === 'settings') renderSettings();
+});
+
+/* ---------- 데이터 ---------- */
+async function refresh() {
+  D = await A('/api/admin/score');
+  offset = new Date(D.serverTime).getTime() - Date.now();
+  renderPlay();
+}
+
+function renderPlay() {
+  const s = D.state;
+  $('roundPill').textContent = `활성: ${RN[s.activeRound] || s.activeRound}${s.activeQuestion ? ' · ' + s.activeQuestion.toUpperCase() : ''}`;
+  $('openPill').textContent = s.submissionsOpen ? '제출 가능' : '⏸ 제출 정지';
+  $('openPill').classList.toggle('warn', !s.submissionsOpen);
+  $('pauseBtn').textContent = s.submissionsOpen ? '⏸ 제출 일시정지' : '▶ 제출 재개';
+  $('notionPill').textContent = D.notionBackup ? '노션 백업 ON' : '노션 백업 OFF';
+  $('notionPill').style.background = D.notionBackup ? '#2f7d4f' : '#555';
+
+  $('roundBtns').innerHTML = ['lobby', 'reindeer', 'aurora', 'santa', 'ended'].map((r) =>
+    `<button class="btn small ${r === s.activeRound ? 'sel' : 'ghost'}" data-round="${r}">${RN[r]}</button>`).join('');
+  $('roundBtns').querySelectorAll('button').forEach((b) => b.onclick = () => {
+    if (b.dataset.round === 'ended' && !confirm('게임을 종료하면 모든 문항이 마감됩니다. 진행할까요?')) return;
+    act(() => control({ action: 'setRound', round: b.dataset.round }), `라운드 전환: ${RN[b.dataset.round]}`);
+  });
+
+  const locked = new Set(s.reindeerLocked || []);
+  const keys = Array.from({ length: 11 }, (_, i) => `q${i + 1}`);
+  const cur = $('qSel').value || s.activeQuestion || 'q1';
+  $('qSel').innerHTML = keys.map((k) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${k.toUpperCase()}${locked.has(k) ? ' 🔒' : k === s.activeQuestion ? ' ●' : ''}</option>`).join('');
+
+  $('snapInfo').textContent = `썰매 스냅샷 v${D.snapshotVersion} · 마지막 갱신 ${kstTime(s.updatedAt)}`;
+
+  const rows = [...D.scores].sort((a, b) => a.id - b.id);
+  $('scoreTable').innerHTML = `<tr><th>팀</th><th class="num">1R</th><th class="num">2R</th><th class="num">3R</th><th class="num">은신처</th><th class="num">보정</th><th class="num">총점</th><th></th></tr>` +
+    rows.map((t) => `<tr><td><span class="team-dot" style="background:${esc(t.color)}"></span> ${esc(t.name)}</td>
+      <td class="num">${t.byRound.reindeer}</td><td class="num">${t.byRound.aurora}</td><td class="num">${t.byRound.santa}</td><td class="num">${t.byRound.hideout}</td>
+      <td class="num">${t.adjustments}</td><td class="num"><b>${t.total}</b></td>
+      <td><button class="btn small ghost" data-ice="${t.id}">+10 아이스</button></td></tr>`).join('');
+  $('scoreTable').querySelectorAll('[data-ice]').forEach((b) => b.onclick = () => {
+    const name = D.scores.find((x) => x.id === +b.dataset.ice).name;
+    if (D.adjustments.some((a) => a.team_id === +b.dataset.ice && a.category === 'icebreaking') && !confirm(`${name}은(는) 이미 아이스브레이킹 점수를 받았습니다. 또 줄까요?`)) return;
+    act(() => A('/api/admin/score', { method: 'POST', body: { team_id: +b.dataset.ice, delta: 10, category: 'icebreaking', reason: '아이스브레이킹 완료' } }), `${name} +10`);
+  });
+  if (!$('adjTeam').options.length) $('adjTeam').innerHTML = rows.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+
+  $('adjLog').innerHTML = D.adjustments.map((a) => `<div>${kstTime(a.created_at)} · ${esc(a.name)} <b>${a.delta > 0 ? '+' : ''}${a.delta}</b> (${esc(a.category)}) ${esc(a.reason || '')} <button class="btn small ghost" data-undo="${a.id}">취소</button></div>`).join('') || '<span class="muted">보정 기록 없음</span>';
+  $('adjLog').querySelectorAll('[data-undo]').forEach((b) => b.onclick = () => confirm('이 보정 기록을 삭제할까요?') && act(() => A(`/api/admin/score?id=${b.dataset.undo}`, { method: 'DELETE' }), '보정 취소'));
+
+  $('subLog').innerHTML = D.log.map((r) => {
+    const mark = r.round === 'hideout' ? '🏁' : r.is_correct ? '✅' : '❌';
+    const extra = r.rank ? ` ${r.rank}등` : '';
+    const pts = r.is_correct && r.points ? ` (+${r.points})` : '';
+    const ans = r.round === 'hideout' ? (r.note ? `“${esc(r.note)}”` : '') : esc(r.raw_answer || '');
+    return `<div>[${kstTime(r.created_at)}] ${esc(r.name)} · ${RN[r.round]} ${esc(r.item_key)} → ${mark}${extra}${pts} <span class="muted">${ans}</span></div>`;
+  }).join('') || '<span class="muted">아직 제출이 없습니다</span>';
+
+  renderEmergency();
+}
+
+/* ---------- 진행 버튼 ---------- */
+$('openQ').onclick = () => act(() => control({ action: 'openQuestion', item_key: $('qSel').value }), `${$('qSel').value.toUpperCase()} 열림`);
+$('lockQ').onclick = async () => {
+  const r = await act(() => control({ action: 'lockQuestion', item_key: $('qSel').value }), '마감 완료');
+  if (r) $('revealBox').innerHTML = `<div class="reveal">🔒 ${esc(r.item_key.toUpperCase())} 정답: <b>${esc(r.reveal ?? '-')}</b> · 정답 팀: ${r.correctTeams.map(esc).join(', ') || '없음'}</div>`;
+};
+document.querySelectorAll('[data-lock]').forEach((b) => b.onclick = () => confirm(`${RN[b.dataset.lock]} 전체를 마감할까요?`) && act(() => control({ action: 'lockRound', round: b.dataset.lock }), '라운드 마감'));
+$('pauseBtn').onclick = () => act(() => control({ action: 'setSubmissionsOpen', open: !D.state.submissionsOpen }));
+$('setDl').onclick = () => act(() => control({ action: 'setDeadline', minutes: Number($('minInput').value) }), '카운트다운 시작');
+$('clearDl').onclick = () => act(() => control({ action: 'setDeadline', deadlineAt: null }), '카운트다운 해제');
+$('trigger').onclick = () => act(() => control({ action: 'triggerSleigh', roundLabel: $('roundLabel').value.trim() || `${RN[D.state.activeRound]} 종료` }), '🚀 썰매 출발!');
+$('adjBtn').onclick = () => {
+  const delta = Number($('adjDelta').value);
+  if (!delta) return toast('점수를 입력하세요');
+  act(() => A('/api/admin/score', { method: 'POST', body: { team_id: +$('adjTeam').value, delta, category: 'manual', reason: $('adjReason').value.trim() } }), '보정 기록').then(() => { $('adjDelta').value = ''; $('adjReason').value = ''; });
+};
+setInterval(() => {
+  const c = D && countdown(D.state.deadlineAt, offset);
+  $('dlText').textContent = c ? `⏰ ${c.text} 남음` : '';
+}, 500);
+
+/* ---------- 비상 점수표 ---------- */
+function renderEmergency() {
+  const rows = [...D.scores].sort((a, b) => b.total - a.total);
+  $('emTable').innerHTML = `<tr><th>순위</th><th>팀</th><th class="num">총점</th></tr>` +
+    rows.map((t, i) => `<tr><td>${rows.filter((x) => x.total > t.total).length + 1}위</td><td><span class="team-dot" style="background:${esc(t.color)};width:3vh;height:3vh"></span> ${esc(t.name)}</td><td class="num"><b>${t.total}</b></td></tr>`).join('');
+}
+$('emBtn').onclick = () => { $('emergency').style.display = 'block'; try { document.documentElement.requestFullscreen(); } catch {} };
+$('emClose').onclick = () => { $('emergency').style.display = 'none'; try { document.exitFullscreen(); } catch {} };
+addEventListener('keydown', (e) => { if (e.key === 'Escape') $('emergency').style.display = 'none'; });
+
+/* ---------- 정답지 ---------- */
+async function loadAnswers() {
+  const r = await A('/api/admin/answers');
+  answers = r.answers;
+  renderAnswers();
+}
+function renderAnswers() {
+  $('ansTable').innerHTML = `<tr><th style="width:110px">라운드</th><th style="width:80px">문항</th><th>정답 (복수 표기)</th><th style="width:90px">조각</th><th style="width:80px">점수</th><th style="width:110px">상태</th><th style="width:60px"></th></tr>` +
+    answers.map((a, i) => `<tr>
+      <td><select data-i="${i}" data-f="round">${['reindeer', 'aurora', 'santa'].map((r) => `<option value="${r}" ${a.round === r ? 'selected' : ''}>${RN[r]}</option>`).join('')}</select></td>
+      <td><input data-i="${i}" data-f="item_key" value="${esc(a.item_key)}"></td>
+      <td><textarea data-i="${i}" data-f="accepted">${esc((a.accepted || []).join(', '))}</textarea></td>
+      <td><input data-i="${i}" data-f="piece_text" value="${esc(a.piece_text || '')}" ${a.round === 'santa' ? '' : 'disabled'}></td>
+      <td><input data-i="${i}" data-f="points" type="number" value="${a.points ?? ''}" placeholder="기본"></td>
+      <td class="muted">${a.locked_at ? '🔒 마감' : a.opened_at ? '● 열림' : '대기'}</td>
+      <td>${a.id ? `<button class="btn small ghost" data-del="${a.id}">삭제</button>` : ''}</td></tr>`).join('');
+  $('ansTable').querySelectorAll('[data-f]').forEach((el) => el.oninput = el.onchange = () => {
+    const a = answers[+el.dataset.i];
+    if (el.dataset.f === 'accepted') a.accepted = el.value.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+    else a[el.dataset.f] = el.value;
+  });
+  $('ansTable').querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+    if (!confirm('이 정답 행을 삭제할까요?')) return;
+    await act(() => A(`/api/admin/answers?id=${b.dataset.del}`, { method: 'DELETE' }), '삭제됨');
+    loadAnswers();
+  });
+}
+$('addRow').onclick = () => { answers.push({ round: 'santa', item_key: '', accepted: [], piece_text: '' }); renderAnswers(); };
+$('saveAns').onclick = async () => {
+  const items = answers.filter((a) => a.item_key).map((a) => ({ round: a.round, item_key: a.item_key.trim(), accepted: a.accepted, piece_text: a.round === 'santa' ? a.piece_text : null, points: a.points }));
+  await act(() => A('/api/admin/answers', { method: 'POST', body: { items } }), `정답지 ${items.length}건 저장`);
+  loadAnswers();
+};
+
+/* ---------- 팀 ---------- */
+function renderTeams() {
+  const rows = [...D.scores].sort((a, b) => a.id - b.id);
+  $('teamTable').innerHTML = `<tr><th style="width:40px">#</th><th style="width:180px">팀 이름</th><th style="width:90px">썰매 색</th><th>아바타 URL 5개 (줄바꿈)</th></tr>` +
+    rows.map((t) => `<tr data-id="${t.id}"><td>${t.id}</td><td><input data-f="name" value="${esc(t.name)}"></td>
+      <td><input data-f="sleigh_color" type="color" value="${esc(t.color)}" style="height:34px;padding:2px"></td>
+      <td><textarea data-f="avatars" style="min-height:70px">${esc((t.avatars || []).join('\n'))}</textarea></td></tr>`).join('');
+  $('rotateBtns').innerHTML = rows.map((t) => `<button class="btn small ghost" data-rot="${t.id}">${esc(t.name)} 재발급</button>`).join('');
+  $('rotateBtns').querySelectorAll('[data-rot]').forEach((b) => b.onclick = async () => {
+    if (!confirm('기존 링크가 즉시 무효가 됩니다. 재발급할까요?')) return;
+    const r = await act(() => control({ action: 'rotateToken', team_id: +b.dataset.rot }));
+    if (r) $('rotateOut').innerHTML += `<div class="reveal">${r.team_id}팀 새 링크 (지금만 표시): <code style="user-select:all">${esc(r.url)}</code></div>`;
+  });
+}
+$('saveTeams').onclick = () => {
+  const teams = [...$('teamTable').querySelectorAll('tr[data-id]')].map((tr) => ({
+    id: +tr.dataset.id,
+    name: tr.querySelector('[data-f=name]').value.trim(),
+    sleigh_color: tr.querySelector('[data-f=sleigh_color]').value,
+    avatars: tr.querySelector('[data-f=avatars]').value.split('\n').map((s) => s.trim()).filter(Boolean),
+  }));
+  act(() => control({ action: 'setTeams', teams }), '팀 정보 저장').then(renderTeams);
+};
+$('bulkBtn').onclick = () => {
+  let teams;
+  try { teams = JSON.parse($('bulkJson').value); } catch { return toast('JSON 형식이 올바르지 않습니다'); }
+  if (!Array.isArray(teams)) teams = Object.entries(teams).map(([id, avatars]) => ({ id: +id, avatars }));
+  act(() => control({ action: 'setTeams', teams }), '아바타 일괄 등록').then(renderTeams);
+};
+
+/* ---------- 설정 ---------- */
+function renderSettings() {
+  const sc = D.state.scoring, p = D.state.poll;
+  $('scR').value = sc.reindeerDefault; $('scS').value = sc.santaDefault;
+  $('scA').value = sc.aurora.join(','); $('scH').value = sc.hideout.join(',');
+  $('pT').value = p.team; $('pS').value = p.sleigh; $('pL').value = p.lineup;
+}
+$('saveScoring').onclick = () => act(() => control({
+  action: 'setScoring',
+  scoring: { reindeerDefault: +$('scR').value, santaDefault: +$('scS').value, aurora: $('scA').value.split(',').map(Number), hideout: $('scH').value.split(',').map(Number) },
+  poll: { team: +$('pT').value, sleigh: +$('pS').value, lineup: +$('pL').value },
+}), '저장됨');
+$('resetBtn').onclick = () => {
+  if (prompt('리허설 데이터를 초기화합니다. 확인하려면 RESET 을 입력하세요') !== 'RESET') return;
+  act(() => control({ action: 'resetGame', confirm: 'RESET' }), '초기화 완료');
+};
+$('revokeBtn').onclick = () => {
+  if (prompt('모든 팀 링크를 무효화합니다. 확인하려면 REVOKE 를 입력하세요') !== 'REVOKE') return;
+  act(() => control({ action: 'revokeAllTokens', confirm: 'REVOKE' }), '모든 링크 무효화');
+};
+
+function start() { poll(() => refresh().then(() => 3000), 3000); }
+if (KEY) login(KEY);
+</script>
+</body>
+</html>

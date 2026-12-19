@@ -1,0 +1,17 @@
+# 비밀키
+.dev.vars
+.env
+.env.*
+*.secret
+
+# 시딩으로 생성된 토큰·URL (원문 토큰 포함)
+api/seed/*.generated.*
+
+# 실제 정답지·아바타 목록 (깃에 올리지 않음)
+api/seed/answers.real.*
+api/seed/avatars.json
+
+# 빌드·로컬 상태
+node_modules/
+.wrangler/
+.DS_Store

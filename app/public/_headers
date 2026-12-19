@@ -1,0 +1,22 @@
+# 노션 임베드·발표 슬라이드 iframe 에서 열 수 있도록 허용
+/*
+  Content-Security-Policy: frame-ancestors *
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
+# 팀 토큰이 들어간 화면은 검색엔진·리퍼러로 새지 않게
+/team*
+  X-Robots-Tag: noindex
+/hideout*
+  X-Robots-Tag: noindex
+
+# 운영 콘솔은 다른 사이트 안에 끼워 넣지 못하게
+/admin*
+  ! Content-Security-Policy
+  Content-Security-Policy: frame-ancestors 'self'
+  X-Frame-Options: SAMEORIGIN
+  X-Robots-Tag: noindex
+
+# 금요일 썰매 레이어 교체가 바로 보이도록 짧은 캐시
+/assets/sleigh/*
+  Cache-Control: public, max-age=60, must-revalidate
