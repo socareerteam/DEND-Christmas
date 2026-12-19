@@ -258,7 +258,10 @@ function buildTeams() {
     root.className = 'team';
     const inner = document.createElement('div');
     inner.className = 'inner';
-    inner.style.width = sw + 'px'; inner.style.height = sh + 'px';
+    const ax = typeof sc.anchorX === 'number' ? sc.anchorX : 0.5;
+    inner.style.width = sw + 'px';
+    inner.style.height = sh + 'px';
+    inner.style.transform = `translate(${(-ax * 100).toFixed(2)}%, -100%)`;
 
     const holder = document.createElement('div');
     holder.className = 'sleigh-holder';
@@ -308,13 +311,16 @@ function buildTeams() {
 
     const tag = document.createElement('div');
     tag.className = 'tag';
+    tag.style.left = `${(ax * 100).toFixed(2)}%`;
     inner.appendChild(tag);
 
     root.appendChild(inner);
     box.appendChild(root);
     const laneIdx = idx % CFG.lanes.length;
     const laneStartY = CFG.track.laneStartY && CFG.track.laneStartY[laneIdx];
-    teamEls[t.id] = { root, tag, lane: CFG.lanes[laneIdx], startY: laneStartY || CFG.track.startY };
+    const laneTop = CFG.lanesTop && typeof CFG.lanesTop[laneIdx] === 'number' ? CFG.lanesTop[laneIdx] : null;
+    const laneBottom = CFG.lanesBottom && typeof CFG.lanesBottom[laneIdx] === 'number' ? CFG.lanesBottom[laneIdx] : CFG.lanes[laneIdx];
+    teamEls[t.id] = { root, tag, lane: laneBottom, laneTop, laneBottom, startY: laneStartY || CFG.track.startY };
   });
 }
 
@@ -333,7 +339,9 @@ function place(id, p, bob = 0) {
   const y = lerp(sy, t.horizonY, d) * H + bob;
   const s = lerp(t.maxScale, t.minScale, d);
   const vx = t.vanishX * W;
-  const x = vx + (el.lane * W - vx) * (1 - d * t.convergence);
+  const x = el.laneTop !== null
+    ? lerp(el.laneBottom, el.laneTop, d) * W
+    : vx + (el.lane * W - vx) * (1 - d * t.convergence);
   el.root.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
   el.root.style.zIndex = String(1000 + Math.round((1 - d) * 1000));
 }
