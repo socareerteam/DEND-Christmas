@@ -27,7 +27,7 @@ jobs:
 
       - name: Guard — 실데이터가 있으면 중단
         run: |
-          COUNTS=$(npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT (SELECT COUNT(*) FROM teams) t, (SELECT COUNT(*) FROM submissions) s, (SELECT COUNT(*) FROM score_adjustments) a" | node -e "const r=JSON.parse(require('fs').readFileSync(0))[0].results[0];console.log(r.t+' '+r.s+' '+r.a)")
+          COUNTS=$(npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT (SELECT COUNT(*) FROM teams) t, (SELECT COUNT(*) FROM submissions) s, (SELECT COUNT(*) FROM score_adjustments) a + (SELECT COUNT(*) FROM round_scores) a" | node -e "const r=JSON.parse(require('fs').readFileSync(0))[0].results[0];console.log(r.t+' '+r.s+' '+r.a)")
           echo "teams submissions adjustments = $COUNTS"
           if [ "$COUNTS" != "0 0 0" ]; then echo "::error::실데이터가 있어 QA를 중단합니다"; exit 1; fi
 
@@ -53,6 +53,6 @@ jobs:
           ADMIN_KEY: ${{ secrets.ADMIN_SECRET }}
         run: |
           curl -s -X POST "$BASE/api/admin/control" -H "Content-Type: application/json" -H "X-Admin-Key: $ADMIN_KEY" -d '{"action":"resetGame","confirm":"RESET"}' -o /dev/null -w "resetGame %{http_code}\n" || true
-          npx wrangler d1 execute dend-xmas-db --remote --command "DELETE FROM submissions; DELETE FROM score_adjustments; DELETE FROM answers; DELETE FROM teams;" > /dev/null
+          npx wrangler d1 execute dend-xmas-db --remote --command "DELETE FROM submissions; DELETE FROM score_adjustments; DELETE FROM round_scores; DELETE FROM answers; DELETE FROM teams;" > /dev/null
           rm -f seed/*.generated.*
           echo "cleaned"

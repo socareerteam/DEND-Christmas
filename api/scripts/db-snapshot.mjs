@@ -37,6 +37,7 @@ if (mode === 'backup') {
   const sql = [
     'DELETE FROM submissions;',
     'DELETE FROM score_adjustments;',
+    'DELETE FROM round_scores;',
     'DELETE FROM answers;',
     'DELETE FROM teams;',
     ...snap.teams.map((t) => `INSERT INTO teams (id, name, token_hash, sleigh_color, avatars_json) VALUES (${[t.id, t.name, t.token_hash, t.sleigh_color, t.avatars_json].map(lit).join(', ')});`),

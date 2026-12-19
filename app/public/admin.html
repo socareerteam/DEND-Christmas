@@ -37,6 +37,19 @@
   #askBox p { margin: 0 0 14px; font-weight: 700; line-height: 1.5; white-space: pre-line; }
   #askBox .row { justify-content: flex-end; margin-top: 14px; }
   .rk { font-weight: 900; width: 48px; }
+  .q-strip { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .q-chip { border: 1.5px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; font-weight: 800; background: #fff; cursor: pointer; }
+  .q-chip.open { border-color: var(--green); background: var(--green-soft); color: var(--green); }
+  .q-chip.locked { background: #efede6; color: var(--muted); }
+  .q-chip.sel { outline: 3px solid var(--gold); }
+  .r1m th, .r1m td { text-align: center; padding: 8px 6px; white-space: nowrap; }
+  .r1m td.tn { text-align: left; }
+  .r1m .c-correct { color: var(--green); font-weight: 900; }
+  .r1m .c-wrong { color: var(--red); }
+  .r1m .c-none { color: #c9c4b8; }
+  .r1m input { width: 84px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; text-align: right; font-size: 14px; }
+  .r1m input.dirty { border-color: var(--gold); background: var(--gold-soft); }
+  .r1m tr.top td { background: #fffaf0; }
   .pts { display: flex; gap: 4px; flex-wrap: wrap; }
 </style>
 </head>
@@ -64,6 +77,7 @@
 
     <div class="tabs">
       <button class="tab on" data-tab="play">진행 · 점수 · 로그</button>
+      <button class="tab" data-tab="r1">1R 순록 보드</button>
       <button class="tab" data-tab="answers">정답지</button>
       <button class="tab" data-tab="teams">팀 · 아바타 · 링크</button>
       <button class="tab" data-tab="settings">점수 설정 · 초기화</button>
@@ -114,13 +128,36 @@
         </div>
       </div>
       <div class="card">
-        <h3>⑤ 1R 순록 집계판 <span class="muted" id="r1Meta"></span></h3>
-        <p class="muted" style="margin:0 0 8px">1R은 문항 자동 점수 없이, 누적 정답 수 순위대로 <b>20 / 16 / 12 / 10점</b>을 아래 버튼으로 부여합니다. (동점은 같은 순위)</p>
-        <table id="r1Table"></table>
-      </div>
-      <div class="card">
         <h3>④ 실시간 제출 로그</h3>
         <div class="log" id="subLog"></div>
+      </div>
+    </div>
+
+    <!-- 1R 전용 보드 -->
+    <div data-pane="r1" class="hidden">
+      <div class="card">
+        <div class="row wrap-row" style="justify-content:space-between">
+          <h3 style="margin:0">🦌 1R 순록 마을 · 문항 진행 <span class="muted" id="r1Meta"></span></h3>
+          <div class="row wrap-row">
+            <select id="r1Sel" class="small-input" style="width:90px"></select>
+            <button class="btn small" id="r1Open">▶ 문항 열기</button>
+            <button class="btn small red" id="r1Lock">🔒 마감 & 정답 공개</button>
+          </div>
+        </div>
+        <div class="q-strip" id="r1Strip"></div>
+        <div id="r1Reveal"></div>
+      </div>
+      <div class="card">
+        <h3>1R 순위 · 점수</h3>
+        <p class="muted" style="margin:0 0 10px">순위는 <b>① 정답 수</b> → 같으면 <b>② 먼저 제출한 팀</b>(맞힌 문항마다 문항 열림부터 최종 제출까지 걸린 시간의 합이 작은 팀) 순서이며 공동 순위는 없습니다.
+          점수는 <b>1~4위만 <span id="r1Pts">20 / 16 / 12 / 10</span>점</b>, 5위 이하와 정답 0개 팀은 0점입니다. 확정한 점수는 점수표의 1R 칸과 썰매 점수에 합산되고, 다시 확정하면 덮어씁니다.</p>
+        <div class="scroll"><table id="r1Matrix" class="r1m"></table></div>
+        <div class="row wrap-row" style="margin-top:12px">
+          <button class="btn red" id="r1Apply">✅ 규칙대로 1R 점수 확정</button>
+          <button class="btn ghost" id="r1Manual">입력한 점수로 저장</button>
+          <button class="btn ghost" id="r1Clear">1R 확정 점수 지우기</button>
+          <span class="muted" id="r1Saved"></span>
+        </div>
       </div>
     </div>
 
@@ -163,7 +200,8 @@
           <label>1R 문항당 기본 <input class="small-input" id="scR" type="number"></label>
           <label>3R 집당 기본 <input class="small-input" id="scS" type="number"></label>
         </div>
-        <div style="margin-top:8px">2R 1~6등 <input class="input" id="scA" placeholder="40,30,25,20,15,10"></div>
+        <div style="margin-top:8px">1R 1~4위 <input class="input" id="scR1" placeholder="20,16,12,10"></div>
+        <div style="margin-top:8px">2R 1~6등 <input class="input" id="scA" placeholder="40,35,30,25,20,15"></div>
         <div style="margin-top:8px">은신처 1~6등 <input class="input" id="scH" placeholder="100,90,80,70,60,50"></div>
         <h3 style="margin-top:16px">조회 주기 (ms) <span class="muted">— 무료 플랜 하루 요청 10만 건 안에서 조정</span></h3>
         <div class="row wrap-row" style="gap:16px">
@@ -318,20 +356,7 @@ function renderPlay() {
   const adjChanged = setHTML($('adjLog'), D.adjustments.map((a) => `<div>${kstTime(a.created_at)} · ${esc(a.name)} <b>${a.delta > 0 ? '+' : ''}${a.delta}</b> (${esc(a.category)}) ${esc(a.reason || '')} <button class="btn small ghost" data-undo="${a.id}">취소</button></div>`).join('') || '<span class="muted">보정 기록 없음</span>');
   if (adjChanged) $('adjLog').querySelectorAll('[data-undo]').forEach((b) => b.onclick = async () => (await ask('이 보정 기록을 삭제할까요?')) && act(() => A(`/api/admin/score?id=${b.dataset.undo}`, { method: 'DELETE' }), '보정 취소'));
 
-  // 1R 집계판
-  const r1 = D.reindeerBoard || { rows: [], totalQuestions: 0, lockedQuestions: 0 };
-  $('r1Meta').textContent = `· 마감 ${r1.lockedQuestions}/${r1.totalQuestions}문항`;
-  const given = (id) => D.adjustments.filter((a) => a.team_id === id && a.reason === '1R 순위 점수').reduce((n, a) => n + a.delta, 0);
-  const r1Changed = setHTML($('r1Table'), `<tr><th>순위</th><th>팀</th><th class="num">정답</th><th>1R 점수 부여</th><th class="num">부여됨</th></tr>` +
-    r1.rows.map((r) => `<tr><td class="rk">${r.rank}위</td><td><span class="team-dot" style="background:${esc(r.color)}"></span> ${esc(r.name)}</td>
-      <td class="num"><b>${r.correct}</b> / ${r1.totalQuestions}</td>
-      <td><div class="pts">${[20, 16, 12, 10].map((p) => `<button class="btn small ${p === [20, 16, 12, 10][r.rank - 1] ? '' : 'ghost'}" data-r1="${r.team_id}" data-p="${p}">+${p}</button>`).join('')}</div></td>
-      <td class="num">${given(r.team_id) || '-'}</td></tr>`).join(''));
-  if (r1Changed) $('r1Table').querySelectorAll('[data-r1]').forEach((b) => b.onclick = async () => {
-    const id = +b.dataset.r1, p = +b.dataset.p, name = r1.rows.find((x) => x.team_id === id).name;
-    if (given(id) && !(await ask(`${name}은(는) 이미 1R 점수 ${given(id)}점을 받았습니다. +${p}점을 더 줄까요?`))) return;
-    act(() => A('/api/admin/score', { method: 'POST', body: { team_id: id, delta: p, category: 'bonus', reason: '1R 순위 점수' } }), `${name} 1R +${p}`);
-  });
+  renderR1();
 
   setHTML($('subLog'), D.log.map((r) => {
     const mark = r.round === 'hideout' ? '🏁' : r.is_correct ? '✅' : '❌';
@@ -365,6 +390,71 @@ setInterval(() => {
   const c = D && countdown(D.state.deadlineAt, offset);
   $('dlText').textContent = c ? `⏰ ${c.text} 남음` : '';
 }, 500);
+
+/* ---------- 1R 전용 보드 ---------- */
+const CELL = { correct: '<span class="c-correct">✅</span>', wrong: '<span class="c-wrong">❌</span>', none: '<span class="c-none">·</span>' };
+const fmtSec = (ms) => (ms ? `${Math.round(ms / 100) / 10}초` : '-');
+function renderR1() {
+  const b = D.reindeerBoard;
+  if (!b) return;
+  const s = D.state;
+  $('r1Meta').textContent = `· 마감 ${b.lockedQuestions}/${b.totalQuestions}문항${s.activeQuestion ? ' · 진행 중 ' + s.activeQuestion.toUpperCase() : ''}`;
+  $('r1Pts').textContent = b.rankPoints.join(' / ');
+  const cur = $('r1Sel').value || s.activeQuestion || (b.questions[0] && b.questions[0].key) || 'q1';
+  setHTML($('r1Sel'), b.questions.map((q) => `<option value="${esc(q.key)}">${esc(q.key.toUpperCase())}${q.locked ? ' 🔒' : q.opened ? ' ●' : ''}</option>`).join(''));
+  if ($('r1Sel').value !== cur) $('r1Sel').value = cur;
+  if (setHTML($('r1Strip'), b.questions.map((q) => `<button class="q-chip ${q.locked ? 'locked' : q.opened ? 'open' : ''} ${q.key === cur ? 'sel' : ''}" data-q="${esc(q.key)}">${esc(q.key.toUpperCase())} ${q.locked ? '마감' : q.opened ? '진행' : '대기'}</button>`).join('')))
+    $('r1Strip').querySelectorAll('[data-q]').forEach((c) => c.onclick = () => { $('r1Sel').value = c.dataset.q; renderR1(); });
+
+  // 입력 중인 확정 점수는 갱신 때 지우지 않음
+  const typed = {};
+  $('r1Matrix').querySelectorAll('input.dirty').forEach((i) => { typed[i.dataset.team] = i.value; });
+  const head = `<tr><th>순위</th><th style="text-align:left">팀</th>${b.questions.map((q) => `<th>${esc(q.key.toUpperCase())}</th>`).join('')}<th>정답</th><th>제출 시간 합</th><th>규칙 점수</th><th>확정 점수</th></tr>`;
+  const body = b.rows.map((r) => `<tr class="${r.rank <= 4 && r.correct ? 'top' : ''}">
+    <td class="rk">${r.rank}위</td>
+    <td class="tn"><span class="team-dot" style="background:${esc(r.color)}"></span> ${esc(r.name)}</td>
+    ${b.questions.map((q) => `<td>${CELL[r.cells[q.key]] || ''}</td>`).join('')}
+    <td><b>${r.correct}</b>/${b.totalQuestions}</td>
+    <td class="muted">${fmtSec(r.elapsedMs)}</td>
+    <td><b>${r.suggested}</b></td>
+    <td><input type="number" min="0" max="1000" data-team="${r.team_id}" value="${r.saved ? r.saved.points : ''}" placeholder="미확정"></td></tr>`).join('');
+  if (setHTML($('r1Matrix'), head + body)) {
+    $('r1Matrix').querySelectorAll('input').forEach((i) => {
+      if (typed[i.dataset.team] != null) { i.value = typed[i.dataset.team]; i.classList.add('dirty'); }
+      i.oninput = () => i.classList.add('dirty');
+    });
+  }
+  const last = b.rows.map((r) => r.saved && r.saved.at).filter(Boolean).sort().pop();
+  $('r1Saved').textContent = b.confirmed ? `확정됨 · ${kstTime(last)}` : '아직 확정 전';
+}
+$('r1Open').onclick = () => act(() => control({ action: 'openQuestion', item_key: $('r1Sel').value }), `${$('r1Sel').value.toUpperCase()} 열림`);
+$('r1Lock').onclick = async () => {
+  const r = await act(() => control({ action: 'lockQuestion', item_key: $('r1Sel').value }), '마감 완료');
+  if (r) $('r1Reveal').innerHTML = `<div class="reveal">🔒 ${esc(r.item_key.toUpperCase())} 정답: <b>${esc(r.reveal ?? '-')}</b>
+    <div style="margin-top:6px;font-weight:400">${(r.submissions || []).map((x) => `${x.answer == null ? '—' : x.correct ? '✅' : '❌'} ${esc(x.name)}: ${x.answer == null ? '미제출' : esc(x.answer)}`).join(' · ')}</div></div>`;
+};
+$('r1Apply').onclick = async () => {
+  const b = D.reindeerBoard;
+  const open = b.questions.filter((q) => q.opened && !q.locked).length;
+  const msg = b.rows.map((r) => `${r.rank}위 ${r.name} (${r.correct}개) → ${r.suggested}점`).join('\n');
+  if (!(await ask(`${open ? `⚠️ 아직 마감 안 된 문항이 ${open}개 있습니다.\n` : ''}규칙대로 1R 점수를 확정합니다.\n\n${msg}`))) return;
+  await act(() => control({ action: 'setReindeerScores' }), '1R 점수 확정');
+  $('r1Matrix').querySelectorAll('input').forEach((i) => i.classList.remove('dirty'));
+  $('r1Matrix')._html = null; renderR1();
+};
+$('r1Manual').onclick = async () => {
+  const scores = [...$('r1Matrix').querySelectorAll('input')].filter((i) => i.value !== '').map((i) => ({ team_id: +i.dataset.team, points: Number(i.value) }));
+  if (!scores.length) return toast('저장할 점수를 입력하세요');
+  if (!(await ask(`입력한 1R 점수 ${scores.length}팀을 저장합니다.`))) return;
+  await act(() => control({ action: 'setReindeerScores', scores }), '1R 점수 저장');
+  $('r1Matrix').querySelectorAll('input').forEach((i) => i.classList.remove('dirty'));
+  $('r1Matrix')._html = null; renderR1();
+};
+$('r1Clear').onclick = async () => {
+  if (!(await ask('1R 확정 점수를 모두 지웁니다. (정답 기록은 그대로)'))) return;
+  await act(() => control({ action: 'clearReindeerScores' }), '1R 확정 점수 삭제');
+  $('r1Matrix')._html = null; renderR1();
+};
 
 /* ---------- 비상 점수표 ---------- */
 function renderEmergency() {
@@ -448,11 +538,12 @@ function renderSettings() {
   const sc = D.state.scoring, p = D.state.poll;
   $('scR').value = sc.reindeerDefault; $('scS').value = sc.santaDefault;
   $('scA').value = sc.aurora.join(','); $('scH').value = sc.hideout.join(',');
+  $('scR1').value = (sc.reindeerRank || []).join(',');
   $('pT').value = p.team; $('pS').value = p.sleigh; $('pL').value = p.lineup;
 }
 $('saveScoring').onclick = () => act(() => control({
   action: 'setScoring',
-  scoring: { reindeerDefault: +$('scR').value, santaDefault: +$('scS').value, aurora: $('scA').value.split(',').map(Number), hideout: $('scH').value.split(',').map(Number) },
+  scoring: { reindeerDefault: +$('scR').value, santaDefault: +$('scS').value, reindeerRank: $('scR1').value.split(',').map(Number), aurora: $('scA').value.split(',').map(Number), hideout: $('scH').value.split(',').map(Number) },
   poll: { team: +$('pT').value, sleigh: +$('pS').value, lineup: +$('pL').value },
 }), '저장됨');
 $('resetBtn').onclick = async () => {
