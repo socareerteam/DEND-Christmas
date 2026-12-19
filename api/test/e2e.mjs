@@ -149,29 +149,17 @@ async function main() {
   ok(await waitText(t2, '#a-fb', '2등'), '팀2 → 2등');
   await t1.screenshot({ path: `${SHOTS}/05-team-2r.png`, fullPage: true });
 
-  step('5. 3R 산타 — 조각 점등 · 팀원 화면 동기화 · 은신처 해금');
+  step('5. 3R 산타 — 단일 정답 · 오답 표기 · 정답 시 은신처 이동');
   await admin.click('#roundBtns [data-round="santa"]');
-  ok(await t1.locator('#house-h1 input').waitFor({ state: 'visible', timeout: 20000 }).then(() => true, () => false), '팀 화면 3R 5개 집 진행판으로 자동 전환');
-  await t1.fill('#house-h1 input', '없는답');
-  await t1.click('#house-h1 button');
-  await sleep(1200);
-  ok(!(await t1.locator('#house-h1').getAttribute('class')).includes('solved'), '오답 → 집 미완료 유지');
-  await t1.fill('#house-h1 input', '과자');
-  await t1.click('#house-h1 button');
-  ok(await waitText(t1, '#house-h1 .done-msg', 'no'), '정답 → 조각 [no] 점등');
-  ok(await waitText(t1b, '#house-h1 .done-msg', 'no', 15000), '같은 팀 다른 팀원 화면에도 조각 동기화');
-  ok(await t1.locator('#s-hideout').isHidden(), '1/5 상태에서는 은신처 버튼 숨김');
+  ok(await t1.locator('#s-input').waitFor({ state: 'visible', timeout: 20000 }).then(() => true, () => false), '팀 화면 3R 정답 입력란(1개)으로 자동 전환');
+  ok(await t1.locator('#house-h1').count() === 0, '5개 집 입력란 없음');
   const early = await api('/api/submit/hideout', { method: 'POST', t: tokens[0], body: { note: '반칙' } });
-  ok(early.status === 403, '5/5 전에 은신처 API 직접 제출 → 403');
-  for (const [k, a] of [['h2', '주차'], ['h3', '트리'], ['h4', '호두'], ['h5', '스크루지']]) {
-    await t1.fill(`#house-${k} input`, a);
-    await t1.click(`#house-${k} button`);
-    await t1.locator(`#house-${k}.solved`).waitFor({ timeout: 15000 }).catch(() => {});
-  }
-  ok(await waitText(t1, '#s-count', '5/5'), '5/5 완료 표시');
-  ok(await t1.locator('#s-hideout').isVisible(), '5/5 → 은신처 버튼 활성화');
-  await t1.screenshot({ path: `${SHOTS}/06-team-3r-done.png`, fullPage: true });
-
+  ok(early.status === 403, '3R 정답 전 은신처 API 직접 제출 → 403');
+  await t1.fill('#s-input', '틀린답');
+  await t1.click('#s-btn');
+  ok(await waitText(t1, '#s-fb', '오답'), '오답 → "❌ 오답" 즉시 표시');
+  ok(await t1.locator('#s-hideout').isHidden(), '오답 상태에서는 은신처 버튼 숨김');
+  await t1.screenshot({ path: `${SHOTS}/06a-team-3r-wrong.png`, fullPage: true });
   step('6. 최종 은신처 → 라인업');
   const lineup = await desk.newPage(); watch(lineup, 'lineup');
   await lineup.setViewportSize({ width: 1600, height: 900 });
@@ -180,10 +168,18 @@ async function main() {
   let dl = null;
   for (let i = 0; i < 20 && !dl; i++) { await sleep(300); dl = (await control({ action: 'getState' })).data.state.deadlineAt; }
   ok(!!dl, '운영 콘솔 카운트다운 시작 → 서버 반영');
-  const [hp] = await Promise.all([t1.context().waitForEvent('page'), t1.click('#s-hideout')]);
+  await t1.fill('#s-input', '산타 정답');
+  const [hp] = await Promise.all([
+    t1.context().waitForEvent('page', { timeout: 10000 }).catch(() => null),
+    t1.click('#s-btn'),
+  ]);
+  ok(await waitText(t1, '#s-fb', '정답', 5000), '정답 → "🎉 정답! 은신처로 이동" 표시');
+  ok(!!hp, '정답 → 은신처 페이지가 새 탭으로 자동 이동');
+  if (!hp) throw new Error('은신처 탭이 열리지 않음');
   watch(hp, 'hideout');
-  ok(!!hp, '은신처 버튼 → 새 탭으로 열림');
-  ok(await waitText(hp, '#okLine', '5/5', 10000), '은신처 진입 → 5/5 자동 확인');
+  ok(await waitText(t1b, '#s-fb', '은신처가 열렸습니다', 15000) && await t1b.locator('#s-hideout').isVisible(), '같은 팀 다른 팀원 화면: 은신처 버튼 표시');
+  await t1.screenshot({ path: `${SHOTS}/06-team-3r-done.png`, fullPage: true });
+  ok(await waitText(hp, '#okLine', '정답 확인', 10000), '은신처 진입 → 3R 정답 자동 확인');
   await hp.fill('#note', 'QC 한마디 테스트');
   await hp.click('#submitBtn');
   ok(await waitText(hp, '#doneTitle', '1등', 10000), '은신처 제출 → "전체 1등으로 도착"');
@@ -225,7 +221,7 @@ async function main() {
   await admin.screenshot({ path: `${SHOTS}/11-admin-emergency.png` });
   await admin.click('#emClose');
   await admin.click('.tab[data-tab="answers"]');
-  ok(await waitText(admin, '#ansTable', '과자', 10000), '정답지 탭: 정답 목록 조회');
+  ok(await waitText(admin, '#ansTable', '산타정답', 10000), '정답지 탭: 정답 목록 조회');
   await admin.click('.tab[data-tab="teams"]');
   ok(await admin.locator('#teamTable tr[data-id="6"]').isVisible(), '팀·아바타 탭: 6팀 표시');
   await admin.fill('#teamTable tr[data-id="2"] [data-f="name"]', 'QC루돌프팀');
@@ -266,7 +262,7 @@ async function main() {
   await admin.screenshot({ path: `${SHOTS}/15-admin-ask.png` });
   await admin.click('#askYes');
   await sleep(2000);
-  const endSub = await api('/api/submit/santa', { method: 'POST', t: tokens[2], body: { item_key: 'h1', answer: '과자' } });
+  const endSub = await api('/api/submit/santa', { method: 'POST', t: tokens[2], body: { answer: '산타정답' } });
   ok(endSub.status === 403, '게임 종료 → 모든 제출 403');
   ok(await waitText(t2, '#v-ended', '종료', 20000), '팀 화면 종료 안내로 자동 전환');
 

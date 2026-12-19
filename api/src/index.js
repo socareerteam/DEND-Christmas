@@ -419,17 +419,10 @@ async function handleTeamState(request, env, url) {
     attempts: auroraSubs.length,
   };
 
-  const houses = answers.filter((a) => a.round === 'santa').map((a) => {
-    const win = subs.find((s) => s.round === 'santa' && s.item_key === a.item_key && s.is_correct);
-    return {
-      key: a.item_key,
-      opened: !!a.opened_at,
-      locked: !!a.locked_at,
-      solved: !!win,
-      piece: win ? (a.piece_text || '') : null, // 맞힌 집의 조각만
-    };
-  });
-  const solvedCount = houses.filter((h) => h.solved).length;
+  // 3R 산타 마을: 최종 정답 1개 (정답이면 은신처 해금)
+  const santaRows = answers.filter((a) => a.round === 'santa');
+  const santaSubs = subs.filter((s) => s.round === 'santa');
+  const santaSolved = santaRows.length > 0 && santaRows.every((a) => santaSubs.some((s) => s.item_key === a.item_key && s.is_correct));
 
   const hideoutRow = subs.find((s) => s.round === 'hideout' && s.is_correct);
 
@@ -440,10 +433,11 @@ async function handleTeamState(request, env, url) {
     reindeer,
     aurora,
     santa: {
-      houses,
-      solvedCount,
-      total: houses.length,
-      unlockHideout: houses.length > 0 && solvedCount >= houses.length,
+      opened: santaRows.some((a) => a.opened_at),
+      locked: santaRows.length > 0 && santaRows.every((a) => a.locked_at),
+      solved: santaSolved,
+      attempts: santaSubs.length,
+      unlockHideout: santaSolved,
     },
     hideout: hideoutRow
       ? { done: true, rank: hideoutRow.rank, points: hideoutRow.points, note: hideoutRow.note, at: hideoutRow.created_at }
@@ -591,29 +585,22 @@ async function handleSubmitSanta(request, env, ctx, url) {
   const state = await getState(env);
   assertSubmissionsOpen(state);
 
-  const itemKey = cleanText(body.item_key, 10);
+  const itemKey = cleanText(body.item_key || 'main', 10);
   const raw = cleanText(body.answer, ANSWER_MAX);
-  if (!/^h[1-9]$/.test(itemKey)) throw new HttpError(400, 'NO_ITEM', '집 번호가 올바르지 않습니다.');
   if (!raw) throw new HttpError(400, 'EMPTY', '정답을 입력하세요.');
   const row = await getAnswer(env, 'santa', itemKey);
   assertOpen(row);
 
-  const progress = async () => {
-    const r = await env.XMAS_DB.prepare(
-      `SELECT
-         (SELECT COUNT(DISTINCT item_key) FROM submissions WHERE team_id = ? AND round = 'santa' AND is_correct = 1) AS solved,
-         (SELECT COUNT(*) FROM answers WHERE round = 'santa') AS total`).bind(team.id).first();
-    return { solvedCount: r.solved, total: r.total, unlockHideout: r.total > 0 && r.solved >= r.total };
-  };
+  const already = await env.XMAS_DB.prepare(
+    `SELECT 1 FROM submissions WHERE team_id = ? AND round = 'santa' AND item_key = ? AND is_correct = 1`)
+    .bind(team.id, itemKey).first();
+  if (already) return json({ ok: true, correct: true, already: true, unlockHideout: true });
 
   if (!isCorrect(raw, row.accepted_json)) {
-    const already = await env.XMAS_DB.prepare(
-      `SELECT 1 FROM submissions WHERE team_id = ? AND round = 'santa' AND item_key = ? AND is_correct = 1`)
-      .bind(team.id, itemKey).first();
-    if (already) return json({ ok: true, correct: true, already: true, item_key: itemKey, piece: row.piece_text || '', ...(await progress()) });
     const ok = await insertWrong(env, { teamId: team.id, round: 'santa', itemKey, raw });
     if (!ok) throw new HttpError(403, 'LOCKED', '마감된 라운드입니다.');
-    return json({ ok: true, correct: false, item_key: itemKey });
+    backupSubmission(ctx, env, { teamName: team.name, round: 'santa', item_key: itemKey, is_correct: false, rank: null, points: 0, created_at: now() });
+    return json({ ok: true, correct: false });
   }
 
   const res = await insertRankedCorrect(env, {
@@ -624,7 +611,7 @@ async function handleSubmitSanta(request, env, ctx, url) {
   if (res && typeof res === 'object') {
     backupSubmission(ctx, env, { teamName: team.name, round: 'santa', item_key: itemKey, is_correct: true, rank: res.rank, points: res.points, created_at: res.created_at });
   }
-  return json({ ok: true, correct: true, already: res === null, item_key: itemKey, piece: row.piece_text || '', ...(await progress()) });
+  return json({ ok: true, correct: true, already: res === null, rank: res?.rank ?? null, unlockHideout: true });
 }
 
 async function handleSubmitHideout(request, env, ctx, url) {
@@ -639,7 +626,7 @@ async function handleSubmitHideout(request, env, ctx, url) {
     .bind(team.id).first();
   if (existing) return json({ ok: true, already: true, ...existing });
 
-  // 서버 재검증: 산타 5집 모두 정답 + 산타 라운드가 개방 상태(전체 마감 전)
+  // 서버 재검증: 산타 마을 정답(모든 santa 정답 칸) 확인 + 산타 라운드가 개방 상태(전체 마감 전)
   const custom = `(SELECT COUNT(*) FROM answers WHERE round = 'santa') > 0
     AND (SELECT COUNT(DISTINCT item_key) FROM submissions
          WHERE team_id = ?3 AND round = 'santa' AND is_correct = 1)
@@ -652,7 +639,7 @@ async function handleSubmitHideout(request, env, ctx, url) {
     requireOpenOf: { round: 'santa', itemKey: 'main', custom },
   });
   if (res === 'LOCKED') {
-    throw new HttpError(403, 'NOT_READY', '산타 마을 5개 집을 모두 맞혀야 은신처에 제출할 수 있습니다. (또는 라운드가 마감되었습니다)');
+    throw new HttpError(403, 'NOT_READY', '산타 마을 정답을 먼저 맞혀야 은신처에 제출할 수 있습니다. (또는 라운드가 마감되었습니다)');
   }
   if (res === null) {
     const again = await env.XMAS_DB.prepare(

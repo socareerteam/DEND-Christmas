@@ -30,9 +30,9 @@
 
 | 라우트 | 용도 |
 |---|---|
-| `/team?t=<token>` | 노션 팀 페이지 `[답안 제출 창]`. 라운드에 따라 1R 문항 / 2R 추리 / 3R 5개 집 진행판으로 자동 전환, 5/5 시 은신처 버튼 |
+| `/team?t=<token>` | 노션 팀 페이지 `[답안 제출 창]`. 라운드에 따라 1R 문항 / 2R 추리 / 3R 최종 정답 입력란으로 자동 전환, 3R 정답 시 은신처로 이동 (오답은 즉시 표시) |
 | `/sleigh?mode=embed` / `?mode=tv` | 2.5D 원근 썰매 경주. 스냅샷 version 상승 시에만 주행. `?demo=1` 서버 없이 시연, `R` 키 재생 |
-| `/hideout?t=<token>` | 최종 은신처 1클릭 제출 (서버에서 5/5 재검증) |
+| `/hideout?t=<token>` | 최종 은신처 1클릭 제출 (서버에서 3R 정답 재검증) |
 | `/lineup` | 은신처 선착순 1~6등 실시간 보드 (16:9) |
 | `/admin` | 운영팀 콘솔: 진행 제어, +10/보정, 정답지 CRUD, 실시간 로그, 비상 점수표, 아바타 등록, 링크 재발급, 리허설 초기화 |
 
@@ -43,8 +43,8 @@
 | GET | `/api/team/state` | `?t=` 또는 `X-Team-Token` | 활성 라운드, 1R 문항 상태, 2R 결과, 3R 조각, 은신처 상태 |
 | POST | `/api/submit/reindeer` | 팀 토큰 | `{item_key, answer}` 마감 시 403. 마감 전까지 재제출 = 수정 |
 | POST | `/api/submit/aurora` | 팀 토큰 | `{answer}` 오답 즉시 재제출 가능, 정답 시 원자적 등수 |
-| POST | `/api/submit/santa` | 팀 토큰 | `{item_key: h1~h5, answer}` 정답 시 조각 반환, 5/5 시 `unlockHideout` |
-| POST | `/api/submit/hideout` | 팀 토큰 | `{note}` 5/5 재검증 → 원자적 최종 등수 |
+| POST | `/api/submit/santa` | 팀 토큰 | `{answer}` 단일 정답 · 정답 시 `unlockHideout`, 오답 시 `correct:false` |
+| POST | `/api/submit/hideout` | 팀 토큰 | `{note}` 3R 정답 재검증 → 원자적 최종 등수 |
 | GET | `/api/sleigh/snapshot` | 공개 | 썰매 스냅샷 (`version, roundLabel, teams[prev, score, rank, avatars]`) |
 | GET | `/api/hideout/lineup` | 공개 | 은신처 도착 순위, 카운트다운 |
 | POST | `/api/admin/control` | `X-Admin-Key` | `action`: setRound, openQuestion, lockQuestion, unlockQuestion, lockRound, triggerSleigh, setDeadline, setSubmissionsOpen, setScoring, setTeams, rotateToken, revokeAllTokens, resetGame, getState |

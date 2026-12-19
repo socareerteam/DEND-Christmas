@@ -80,16 +80,14 @@ async function main() {
       const early = await call('/api/submit/hideout', { method: 'POST', t: tokens[0], body: { note: 'x' } });
       gateOk = early.status === 403;
     }
-    const answers = { h1: '과자', h2: '주차', h3: '트리', h4: '호두', h5: '스크루지' };
-    await Promise.all(tokens.flatMap((t) => Object.entries(answers).map(([k, a]) =>
-      call('/api/submit/santa', { method: 'POST', t, body: { item_key: k, answer: a } }))));
+    await Promise.all(tokens.map((t) => call('/api/submit/santa', { method: 'POST', t, body: { answer: '산타 정답' } })));
     await Promise.all(tokens.flatMap((t, i) => [0, 1].map(() =>
       call('/api/submit/hideout', { method: 'POST', t, body: { note: `${i + 1}팀 한마디` } }))));
     const lineup = (await call('/api/hideout/lineup')).data.arrivals;
     if (lineup.length !== 6) hDup = false;
     if (lineup.map((a) => a.rank).join() !== '1,2,3,4,5,6') hRank = false;
   }
-  ok(gateOk, '은신처: 5/5 미완료 팀 제출 → 403 (서버 재검증)');
+  ok(gateOk, '은신처: 3R 정답 전 제출 → 403 (서버 재검증)');
   ok(hDup, '은신처: 팀당 도착 1건 (중복 0건)');
   ok(hRank, '은신처: 최종 등수 1~6 정확히 1번씩');
 
@@ -155,6 +153,20 @@ async function main() {
   ok(rb && rb.totalQuestions === 11 && rb.maxPoints === 25 && rb.questions.find((q) => q.key === 'q11').points === 5 && rb.questions.find((q) => q.key === 'q3').points === 2,
     '1R 문항 점수: Q1~Q10 2점 · Q11 5점 · 만점 25');
   ok(rb.rows.map((r) => r.rank).join() === '1,2,3,4,5,6', '1R 집계판: 공동 순위 없이 1~6위 (참고용)');
+  console.log('\n[추가] 3R 산타 마을 단일 정답');
+  await reset();
+  await control({ action: 'setRound', round: 'santa' });
+  const sw = await call('/api/submit/santa', { method: 'POST', t: tokens[0], body: { answer: '틀린답' } });
+  ok(sw.status === 200 && sw.data.correct === false, '3R 오답 → correct:false (재제출 가능)');
+  const sstate0 = (await call('/api/team/state', { t: tokens[0] })).data.santa;
+  ok(sstate0.solved === false && sstate0.unlockHideout === false && sstate0.attempts === 1, '3R 오답 후 은신처 잠김 유지');
+  const sc1 = await call('/api/submit/santa', { method: 'POST', t: tokens[0], body: { answer: '산타정답' } });
+  ok(sc1.data.correct === true && sc1.data.unlockHideout === true, '3R 정답 → 은신처 해금');
+  const sstate1 = (await call('/api/team/state', { t: tokens[0] })).data.santa;
+  ok(sstate1.solved === true && !JSON.stringify(sstate1).includes('산타정답'), '3R 상태: 해금됨 · 정답 문자열 노출 없음');
+  ok((await call('/api/submit/hideout', { method: 'POST', t: tokens[0], body: { note: '도착' } })).data.rank === 1, '3R 정답 팀 → 은신처 제출 1등');
+  ok((await call('/api/submit/hideout', { method: 'POST', t: tokens[1], body: { note: 'x' } })).status === 403, '3R 미해결 팀 → 은신처 403');
+
   console.log('\n[추가] 1R 같은 정답 수 → 먼저 제출한 팀 우선');
   await reset();
   await control({ action: 'openQuestion', item_key: 'q1' });

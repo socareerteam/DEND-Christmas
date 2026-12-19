@@ -15,9 +15,5 @@ INSERT INTO answers (round, item_key, accepted_json, piece_text) VALUES
   ('reindeer','q10','["정답10"]',NULL),
   ('reindeer','q11','["정답11"]',NULL),
   ('aurora','main','["오로라정답","오로라 정답"]',NULL),
-  ('santa','h1','["과자"]','no'),
-  ('santa','h2','["주차"]','ti'),
-  ('santa','h3','["트리"]','on'),
-  ('santa','h4','["호두"]','sa'),
-  ('santa','h5','["스크루지"]','nt')
+  ('santa','main','["산타정답","산타 정답"]',NULL)
 ON CONFLICT(round, item_key) DO NOTHING;
