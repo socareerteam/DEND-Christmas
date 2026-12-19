@@ -623,7 +623,7 @@ async function handleLineup(env) {
   return json({
     ok: true,
     arrivals: results,
-    totalTeams: teams[0]?.n ?? 6,
+    totalTeams: teams[0]?.n || 6,
     deadlineAt: state.deadlineAt,
     activeRound: state.activeRound,
     poll: state.poll.lineup,

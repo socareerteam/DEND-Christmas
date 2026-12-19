@@ -23,6 +23,8 @@ jobs:
             echo "== $T =="
             npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT name, type, \"notnull\", pk FROM pragma_table_info('$T')" | node -e "const r=JSON.parse(require('fs').readFileSync(0))[0].results;console.log(r.map(c=>c.name+':'+c.type).join(', '))"
           done
+          echo "== table sql =="
+          npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT sql FROM sqlite_master WHERE type='table' AND name IN ('teams','answers','submissions','score_adjustments')" | node -e "for (const r of JSON.parse(require('fs').readFileSync(0))[0].results) console.log(r.sql.replace(/\s+/g,' '))"
           echo "== indexes =="
           npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT name, tbl_name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'" | node -e "const r=JSON.parse(require('fs').readFileSync(0))[0].results;console.log(r.map(c=>c.tbl_name+'.'+c.name).join(', '))"
           echo "== row counts =="
