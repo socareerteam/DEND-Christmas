@@ -1,0 +1,29 @@
+# 수동 실행: 원격 D1 테이블 구조와 행 수만 출력 (데이터 내용은 출력하지 않음)
+name: DB Check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: api }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+      - name: Schema
+        run: |
+          for T in teams answers submissions score_adjustments; do
+            echo "== $T =="
+            npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT name, type, \"notnull\", pk FROM pragma_table_info('$T')" | node -e "const r=JSON.parse(require('fs').readFileSync(0))[0].results;console.log(r.map(c=>c.name+':'+c.type).join(', '))"
+          done
+          echo "== indexes =="
+          npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT name, tbl_name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'" | node -e "const r=JSON.parse(require('fs').readFileSync(0))[0].results;console.log(r.map(c=>c.tbl_name+'.'+c.name).join(', '))"
+          echo "== row counts =="
+          npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT (SELECT COUNT(*) FROM teams) teams, (SELECT COUNT(*) FROM answers) answers, (SELECT COUNT(*) FROM submissions) submissions, (SELECT COUNT(*) FROM score_adjustments) adjustments" | node -e "console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0))[0].results[0]))"
