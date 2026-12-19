@@ -25,7 +25,8 @@
   .avatar.behind img { object-position: center 46%; transform: scale(1.12); }
   .avatar.behind svg { width: 100%; height: 100%; display: block; }
   .avatar.ph { display: flex; align-items: center; justify-content: center; font-weight: 900; color: #fff; font-size: 18px; }
-  .tag { position: absolute; left: 50%; bottom: -34px; transform: translateX(-50%); background: rgba(255,255,255,.95); color: #2b1d14; border: 2px solid rgba(90,59,40,.18); border-radius: 999px; padding: 4px 16px; font-weight: 900; font-size: 26px; white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,.18); z-index: 5; }
+  .tag { position: absolute; left: 50%; bottom: -36px; transform: translateX(-50%); background: rgba(255,255,255,.95); color: #2b1d14; border: 2px solid rgba(90,59,40,.18); border-radius: 999px; padding: 4px 16px; font-weight: 900; font-size: 25px; white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,.18); z-index: 5; display: inline-flex; align-items: center; gap: 7px; }
+  .tag i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
   .overlay { position: absolute; top: 18px; display: flex; gap: 10px; z-index: 5000; }
   .ov { background: rgba(255,255,255,.92); color: #1d2520; font-weight: 900; font-size: 22px; padding: 8px 16px; border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.14); }
   .ov.dark { background: rgba(20,26,23,.84); color: #fff; font-size: 18px; }
@@ -442,9 +443,13 @@ function targetProgress(t, max, top) {
   return t.score / max;
 }
 
+function setTag(t, score) {
+  teamEls[t.id].tag.innerHTML = `<i style="background:${esc(t.color)}"></i>${esc(t.name)} ${score}점`;
+}
+
 function renderStandby() {
   hideWinner();
-  snap.teams.forEach((t) => { place(t.id, 0); teamEls[t.id].tag.textContent = '0점'; });
+  snap.teams.forEach((t) => { place(t.id, 0); setTag(t, 0); });
   document.getElementById('label').textContent = '🛷 출발 대기';
   document.getElementById('chips').innerHTML = snap.teams.map((t) =>
     `<div class="chip"><i style="background:${esc(t.color)}"></i>🚩${esc(t.name)} <span class="sc">0</span></div>`).join('');
@@ -454,7 +459,7 @@ function renderStatic() {
   hideWinner();
   const max = scoreMax(snap.teams);
   const top = Math.max(0, ...snap.teams.map((t) => t.score));
-  snap.teams.forEach((t) => { place(t.id, targetProgress(t, max, top)); teamEls[t.id].tag.textContent = `${t.score}점`; });
+  snap.teams.forEach((t) => { place(t.id, targetProgress(t, max, top)); setTag(t, t.score); });
   renderChips();
 }
 function renderChips() {
@@ -469,7 +474,7 @@ function run() {
   const max = scoreMax(snap.teams);
   const top = Math.max(0, ...snap.teams.map((t) => t.score));
   const dur = CFG.durationMs || 4200;
-  if (START_FROM_LINE) snap.teams.forEach((t) => { place(t.id, 0); teamEls[t.id].tag.textContent = '0점'; });
+  if (START_FROM_LINE) snap.teams.forEach((t) => { place(t.id, 0); setTag(t, 0); });
   const start = performance.now() + (START_FROM_LINE ? (CFG.startDelayMs ?? 800) : 0);
   document.getElementById('label').textContent = `🛷 ${snap.roundLabel || '썰매 현황'}`;
   const frame = (now) => {
@@ -482,7 +487,7 @@ function run() {
       const p = lerp(fromP, toP, e);
       const bob = Math.sin(k * Math.PI * 10 + t.id) * 5 * (1 - k) * (t.score !== fromScore ? 1 : 0);
       place(t.id, p, bob);
-      teamEls[t.id].tag.textContent = `${Math.round(lerp(fromScore, t.score, e))}점`;
+      setTag(t, Math.round(lerp(fromScore, t.score, e)));
     }
     if (k < 1) anim = requestAnimationFrame(frame);
     else {
