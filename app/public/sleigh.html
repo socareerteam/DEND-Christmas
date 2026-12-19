@@ -56,6 +56,7 @@
  */
 const { api, poll, esc, qs } = Xmas;
 const MODE = qs('mode') === 'tv' ? 'tv' : 'embed';
+const STANDBY = qs('standby') === '1' || MODE === 'tv';
 const DEMO = qs('demo') === '1';
 const ASSET = '/assets/sleigh/';
 document.body.classList.add(MODE);
@@ -227,6 +228,13 @@ function place(id, p, bob = 0) {
   el.root.style.zIndex = String(1000 + Math.round((1 - d) * 1000));
 }
 
+function renderStandby() {
+  snap.teams.forEach((t) => { place(t.id, 0); teamEls[t.id].tag.textContent = '0점'; });
+  document.getElementById('label').textContent = '🛷 출발 대기';
+  document.getElementById('chips').innerHTML = snap.teams.map((t) =>
+    `<div class="chip"><i style="background:${esc(t.color)}"></i>🚩${esc(t.name)} <span class="sc">0</span></div>`).join('');
+}
+
 function renderStatic() {
   const max = scoreMax(snap.teams);
   snap.teams.forEach((t) => { place(t.id, t.score / max); teamEls[t.id].tag.textContent = `${t.score}점`; });
@@ -263,13 +271,15 @@ function run() {
   anim = requestAnimationFrame(frame);
 }
 
-function apply(next, { animate }) {
+function apply(next, { animate, standby = false }) {
   const rebuild = !snap || snap.teams.length !== next.teams.length ||
     JSON.stringify(snap.teams.map((t) => [t.id, t.color, (t.avatars || []).join()])) !==
     JSON.stringify(next.teams.map((t) => [t.id, t.color, (t.avatars || []).join()]));
   snap = next;
   if (rebuild) buildTeams();
-  if (animate) run(); else renderStatic();
+  if (animate) run();
+  else if (standby) renderStandby();
+  else renderStatic();
 }
 
 /* ---------- 데모 (서버 없이 디자이너 확인용) ---------- */
@@ -298,8 +308,8 @@ function demoSnapshots() {
         const d = await api('/api/sleigh/snapshot');
         document.getElementById('err').style.display = 'none';
         if (d.version !== lastVersion) {
-          // 첫 로드는 현재 위치로 바로 표시, 이후 version 상승 시에만 주행
-          apply(d, { animate: lastVersion >= 0 && d.version > lastVersion });
+          const isFirst = lastVersion < 0;
+          apply(d, { animate: !isFirst && d.version > lastVersion, standby: isFirst && STANDBY });
           lastVersion = d.version;
         }
         return MODE === 'tv' ? Math.min(d.poll || 8000, 3000) : d.poll;

@@ -48,6 +48,17 @@ const PRESENTER_ACTIONS = new Set([
   'setRound', 'openQuestion', 'lockQuestion', 'lockRound', 'lockAndReveal', 'triggerSleigh', 'setDeadline',
 ]);
 
+const DEFAULT_HIDDEN_MISSIONS = [
+  { id: 'hm1', badge: 'HIDDEN 01', title: '가장 먼저 사전 미션을 제출한 루돌프', winner: '', note: '사전 미션 최속 등록' },
+  { id: 'hm2', badge: 'HIDDEN 02', title: '가장 먼저 행사장에 도착한 루돌프', winner: '', note: '오프라인 1등 체크인' },
+  { id: 'hm3', badge: 'HIDDEN 03', title: '가장 열정적으로 참여한 루돌프', winner: '', note: '운영진 선정 MVP' },
+  { id: 'hm4', badge: 'HIDDEN 04', title: '숨겨진 선물을 찾은 루돌프 ①', winner: '', note: '현장 히든 선물 1호' },
+  { id: 'hm5', badge: 'HIDDEN 05', title: '숨겨진 선물을 찾은 루돌프 ②', winner: '', note: '현장 히든 선물 2호' },
+  { id: 'hm6', badge: 'HIDDEN 06', title: '숨겨진 선물을 찾은 루돌프 ③', winner: '', note: '현장 히든 선물 3호' },
+];
+
+const STRICT_SPACE_KEYS = new Set(['q9', 'q10', 'q11']);
+
 /* ------------------------------------------------------------------ utils */
 
 const now = () => new Date().toISOString();
@@ -139,6 +150,24 @@ function isCorrect(raw, acceptedJson) {
   const n = normalizeAnswer(raw);
   if (!n) return false;
   return parseJsonArray(acceptedJson).some((a) => normalizeAnswer(a) === n);
+}
+
+export function normalizeStrictSpace(s) {
+  return String(s ?? '')
+    .normalize('NFKC')
+    .trim()
+    .replace(/\u200b+/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .toLowerCase();
+}
+
+function isCorrectFor(round, itemKey, raw, acceptedJson) {
+  const fn = (round === 'reindeer' && STRICT_SPACE_KEYS.has(itemKey))
+    ? normalizeStrictSpace
+    : normalizeAnswer;
+  const n = fn(raw);
+  if (!n) return false;
+  return parseJsonArray(acceptedJson).some((a) => fn(a) === n);
 }
 
 function cleanText(s, max) {
@@ -535,7 +564,7 @@ async function handleSubmitReindeer(request, env, ctx, url) {
   const row = await getAnswer(env, 'reindeer', itemKey);
   assertOpen(row);
 
-  const correct = isCorrect(raw, row.accepted_json);
+  const correct = isCorrectFor('reindeer', itemKey, raw, row.accepted_json);
   const points = correct ? reindeerItemPoints(itemKey, row.points, state.scoring) : 0;
   const ts = now();
 
@@ -937,6 +966,21 @@ async function handleControl(request, env, ctx, role) {
       await db.prepare(`UPDATE teams SET token_hash = 'revoked-' || id || '-' || lower(hex(randomblob(16)))`).run();
       return json({ ok: true, note: '모든 팀 링크가 무효화되었습니다. (행사 종료용)' });
     }
+    case 'setHiddenMissions': {
+      const raw = Array.isArray(body.items) ? body.items : [];
+      state.hiddenMissions = DEFAULT_HIDDEN_MISSIONS.map((def, i) => {
+        const it = raw[i] || {};
+        return {
+          id: def.id,
+          badge: cleanText(it.badge, 24) || def.badge,
+          title: cleanText(it.title, 80) || def.title,
+          winner: cleanText(it.winner, 60),
+          note: cleanText(it.note, 40) || def.note,
+        };
+      });
+      await putState(env, state);
+      return json({ ok: true, items: state.hiddenMissions, updatedAt: state.updatedAt });
+    }
     case 'resetGame': {
       if (body.confirm !== 'RESET') throw new HttpError(400, 'CONFIRM', 'confirm: "RESET" 이 필요합니다.');
       await db.batch([
@@ -945,7 +989,12 @@ async function handleControl(request, env, ctx, role) {
         db.prepare('UPDATE answers SET opened_at = NULL, locked_at = NULL'),
       ]);
       await env.XMAS_KV.delete(SNAPSHOT_KEY);
-      const fresh = { ...DEFAULT_STATE, scoring: state.scoring, poll: state.poll };
+      const fresh = {
+        ...DEFAULT_STATE,
+        scoring: state.scoring,
+        poll: state.poll,
+        ...(Array.isArray(state.hiddenMissions) && { hiddenMissions: state.hiddenMissions }),
+      };
       await putState(env, fresh);
       return json({ ok: true, state: fresh, note: '리허설 데이터를 초기화했습니다. (팀·정답지·점수설정은 유지)' });
     }
@@ -1053,6 +1102,13 @@ async function route(request, env, ctx) {
   }
   if (p === '/api/sleigh/snapshot' && m === 'GET') return handleSnapshot(env);
   if (p === '/api/hideout/lineup' && m === 'GET') return handleLineup(env);
+  if (p === '/api/hidden-missions' && m === 'GET') {
+    const state = await getState(env);
+    const items = Array.isArray(state.hiddenMissions) && state.hiddenMissions.length === 6
+      ? state.hiddenMissions
+      : DEFAULT_HIDDEN_MISSIONS;
+    return json({ ok: true, items, updatedAt: state.updatedAt });
+  }
 
   if (p === '/api/admin/control' && m === 'POST') return handleControl(request, env, ctx, requireAdmin(request, env));
   if (p === '/api/admin/answers') return handleAnswers(request, env, url, requireAdmin(request, env));
