@@ -16,9 +16,11 @@
  *
  *   버튼 자동 연결 (코드 없이 HTML 속성만)
  *     <button data-xmas="openQuestion" data-arg="q3">▶ 문항 열기</button>
- *     <button data-xmas="lockQuestion" data-arg="q3" data-reveal="#answer-q3">🔒 마감 & 정답 공개</button>
+ *     <button data-xmas="lockQuestion" data-arg="q3" data-reveal="#answer-q3" data-board="#board-q3">🔒 마감 & 정답 공개</button>
  *     <button data-xmas="triggerSleigh" data-arg="1R 순록 마을 종료">🚀 썰매 출발</button>
  *     → data-reveal 에 지정한 요소에 서버가 돌려준 정답이 표시됩니다.
+ *     → data-board 에 지정한 요소에 6팀 답안 + ✅/❌/— 카드가 동시에 표시됩니다.
+ *       직접 그리려면 XmasDeck.renderBoard(element, result.submissions)
  */
 (function (global) {
   const cfg = { apiBase: '', key: '', toast: true };
@@ -37,6 +39,34 @@
     el.style.opacity = '1';
     clearTimeout(el._h);
     el._h = setTimeout(() => { el.style.opacity = '0'; }, 2500);
+  }
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  /** 1R 마감 결과: 6팀 답안 카드 (✅ 정답 / ❌ 오답 / — 미제출). 스타일은 인라인이라 슬라이드 CSS와 충돌하지 않음 */
+  function renderBoard(target, submissions) {
+    const el = typeof target === 'string' ? document.querySelector(target) : target;
+    if (!el || !Array.isArray(submissions)) return;
+    el.innerHTML = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;width:100%">' +
+      submissions.map((s) => {
+        const none = s.answer == null || s.answer === '';
+        const mark = none ? '—' : s.correct ? '✅' : '❌';
+        const label = none ? '미제출' : s.correct ? '정답' : '오답';
+        const bg = none ? '#eeebe3' : s.correct ? '#e3f4ea' : '#fbe6e4';
+        const ink = none ? '#6b746e' : s.correct ? '#1f7a4d' : '#c93a34';
+        return '<div style="background:' + bg + ';border-radius:14px;padding:18px 20px;border-left:10px solid ' + esc(s.color || '#999') + ';box-sizing:border-box;min-width:0;opacity:0;transform:translateY(12px);transition:opacity .35s,transform .35s">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font:800 24px system-ui,sans-serif;color:#1d2520">' +
+          '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(s.name) + '</span>' +
+          '<span style="font-size:28px" aria-label="' + label + '">' + mark + '</span></div>' +
+          '<div style="font:700 30px system-ui,sans-serif;color:' + ink + ';margin-top:8px;word-break:break-all">' + (none ? '미제출' : esc(s.answer)) + '</div>' +
+          '<div style="font:600 16px system-ui,sans-serif;color:' + ink + ';margin-top:4px">' + label + '</div></div>';
+      }).join('') + '</div>';
+    // 동시에 짠! 하고 보이도록 한 프레임 뒤에 일제히 표시
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      el.querySelectorAll('div[style*="opacity:0"]').forEach((c) => { c.style.opacity = '1'; c.style.transform = 'none'; });
+    }));
   }
 
   async function control(body) {
@@ -82,6 +112,7 @@
                 const target = document.querySelector(el.dataset.reveal);
                 if (target) target.textContent = r.reveal;
               }
+              if (el.dataset.board && r && r.submissions) renderBoard(el.dataset.board, r.submissions);
             } catch (e) { /* toast 로 이미 표시 */ }
             el.disabled = false;
           });
@@ -98,6 +129,7 @@
     triggerSleigh: (label) => wrap('🚀 썰매 출발!', { action: 'triggerSleigh', roundLabel: label }),
     startTimer: (minutes) => wrap(`⏰ ${minutes}분 카운트다운`, { action: 'setDeadline', minutes: Number(minutes) }),
     clearTimer: () => wrap('카운트다운 해제', { action: 'setDeadline', deadlineAt: null }),
+    renderBoard,
   };
 
   global.XmasDeck = api;

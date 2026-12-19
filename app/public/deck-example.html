@@ -41,13 +41,15 @@
   <!-- 슬라이드 A · 1R 순록 퀴즈 -->
   <section class="slide on" id="s1">
     <div class="bar"><h1>🦌 1R 순록 마을 · Q3</h1><button data-xmas="openRound" data-arg="reindeer">1R 시작</button></div>
-    <div class="body">
-      <div class="q">Q3. (예시) 다음 6개 사진의 공통 키워드는 무엇일까요?</div>
+    <div class="body" style="justify-content:flex-start;gap:20px">
+      <div class="q" style="padding:28px 36px;font-size:38px">Q3. (예시) 다음 6개 사진의 공통 키워드는 무엇일까요?</div>
+      <!-- 마감 버튼을 누르면 여기에 6팀 답안 + ✅/❌/— 카드가 동시에 뜸 (data-board) -->
+      <div id="board-q3" style="min-height:240px"></div>
     </div>
     <div class="ctrl">
       <b>진행 버튼</b>
       <button data-xmas="openQuestion" data-arg="q3">▶ Q3 열기</button>
-      <button class="red" data-xmas="lockQuestion" data-arg="q3" data-reveal="#ans-q3">🔒 문항 마감 & 정답 공개</button>
+      <button class="red" data-xmas="lockQuestion" data-arg="q3" data-reveal="#ans-q3" data-board="#board-q3">🔒 문항 마감 & 6팀 답안 공개</button>
       <span>정답:</span><span class="answer" id="ans-q3"></span>
     </div>
   </section>

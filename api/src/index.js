@@ -16,14 +16,20 @@ const NOTE_MAX = 80;
 const ANSWER_MAX = 200;
 
 // 점수 기본값 — /admin 설정 탭에서 수정 (game:state.scoring)
+// 확정 점수표 (만점 170 = 1R 순위 20 + 2R 40 + 은신처 100 + 아이스브레이킹 10)
 const DEFAULT_SCORING = {
-  reindeerDefault: 10,                 // 1R 문항당 (answers.points 가 있으면 그 값)
-  aurora: [40, 30, 25, 20, 15, 10],    // 2R 1~6등
+  reindeerDefault: 0,                  // 1R 은 문항 자동 점수 없음 → 1R 순위대로 /admin 에서 20/16/12/10 수동 부여
+  aurora: [40, 35, 30, 25, 20, 15],    // 2R 1~6등
   santaDefault: 0,                     // 3R 집당 (answers.points 가 있으면 그 값)
   hideout: [100, 90, 80, 70, 60, 50],  // 최종 은신처 1~6등
 };
 
-const DEFAULT_POLL = { team: 5000, sleigh: 8000, lineup: 4000 };
+// 조회 주기 2초 (Workers Paid 결제로 요청 한도 해소)
+const DEFAULT_POLL = { team: 2000, sleigh: 2000, lineup: 2000 };
+const POLL_MIN = 1000;
+const R1_REASON = '1R 순위 점수';
+// 기본값 판 번호: KV 에 예전 기본값이 저장돼 있으면(이 번호가 다르면) 새 기본값을 쓴다
+const DEFAULTS_VERSION = 2;
 
 const DEFAULT_STATE = {
   activeRound: 'lobby',     // lobby | reindeer | aurora | santa | ended
@@ -33,6 +39,7 @@ const DEFAULT_STATE = {
   deadlineAt: null,         // 3R/라인업 카운트다운 종료 시각 (ISO)
   scoring: DEFAULT_SCORING,
   poll: DEFAULT_POLL,
+  defaultsVersion: DEFAULTS_VERSION,
   updatedAt: null,
 };
 
@@ -145,9 +152,10 @@ async function getState(env) {
   try {
     stored = await env.XMAS_KV.get(STATE_KEY, 'json');
   } catch { /* KV 장애 시 기본값으로 */ }
-  const s = { ...DEFAULT_STATE, ...(stored || {}) };
-  s.scoring = { ...DEFAULT_SCORING, ...(stored?.scoring || {}) };
-  s.poll = { ...DEFAULT_POLL, ...(stored?.poll || {}) };
+  const current = stored?.defaultsVersion === DEFAULTS_VERSION;
+  const s = { ...DEFAULT_STATE, ...(stored || {}), defaultsVersion: DEFAULTS_VERSION };
+  s.scoring = { ...DEFAULT_SCORING, ...(current ? stored?.scoring || {} : {}) };
+  s.poll = { ...DEFAULT_POLL, ...(current ? stored?.poll || {} : {}) };
   return s;
 }
 
@@ -204,13 +212,19 @@ async function computeScores(env) {
   const { results: subs } = await env.XMAS_DB.prepare(
     `SELECT team_id, round, SUM(points) AS pts FROM submissions
      WHERE is_correct = 1 GROUP BY team_id, round`).all();
+  // 1R 순위 점수(/admin 1R 집계판 버튼, reason '1R 순위 점수')는 1R 칸으로, 나머지는 보정 칸으로
   const { results: adj } = await env.XMAS_DB.prepare(
-    'SELECT team_id, SUM(delta) AS d FROM score_adjustments GROUP BY team_id').all();
+    `SELECT team_id,
+       SUM(CASE WHEN reason = '${R1_REASON}' THEN delta ELSE 0 END) AS r1,
+       SUM(CASE WHEN reason = '${R1_REASON}' THEN 0 ELSE delta END) AS d
+     FROM score_adjustments GROUP BY team_id`).all();
 
   return teams.map((t) => {
     const byRound = { reindeer: 0, aurora: 0, santa: 0, hideout: 0 };
     for (const r of subs) if (r.team_id === t.id) byRound[r.round] = r.pts || 0;
-    const adjustments = adj.find((a) => a.team_id === t.id)?.d || 0;
+    const myAdj = adj.find((a) => a.team_id === t.id);
+    byRound.reindeer += myAdj?.r1 || 0;
+    const adjustments = myAdj?.d || 0;
     const total = byRound.reindeer + byRound.aurora + byRound.santa + byRound.hideout + adjustments;
     return {
       id: t.id,
@@ -222,6 +236,25 @@ async function computeScores(env) {
       total,
     };
   });
+}
+
+/** 1R 집계판: 팀별 누적 정답 수 · 전체/마감 문항 수 · 1R 순위(동점은 같은 순위) */
+async function computeReindeerBoard(env) {
+  const db = env.XMAS_DB;
+  const [{ results: teams }, { results: counts }, q] = await Promise.all([
+    db.prepare('SELECT id, name, sleigh_color FROM teams ORDER BY id').all(),
+    db.prepare(`SELECT team_id, COUNT(*) AS n FROM submissions
+                WHERE round = 'reindeer' AND is_correct = 1 GROUP BY team_id`).all(),
+    db.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN locked_at IS NOT NULL THEN 1 ELSE 0 END) AS locked
+                FROM answers WHERE round = 'reindeer'`).first(),
+  ]);
+  const rows = teams.map((t) => ({
+    team_id: t.id, name: t.name, color: t.sleigh_color,
+    correct: counts.find((c) => c.team_id === t.id)?.n || 0,
+  }));
+  for (const r of rows) r.rank = rows.filter((x) => x.correct > r.correct).length + 1;
+  rows.sort((a, b) => a.rank - b.rank || a.team_id - b.team_id);
+  return { totalQuestions: q?.total || 0, lockedQuestions: q?.locked || 0, rows };
 }
 
 /* ------------------------------------------------------------------ notion (optional) */
@@ -709,15 +742,23 @@ async function handleControl(request, env, ctx, role) {
         `UPDATE answers SET locked_at = COALESCE(locked_at, ?), opened_at = COALESCE(opened_at, ?)
          WHERE round = 'reindeer' AND item_key = ?`).bind(ts, ts, key).run();
       const row = await db.prepare(`SELECT accepted_json FROM answers WHERE round = 'reindeer' AND item_key = ?`).bind(key).first();
-      const { results: tally } = await db.prepare(
-        `SELECT t.name, s.is_correct FROM submissions s JOIN teams t ON t.id = s.team_id
-         WHERE s.round = 'reindeer' AND s.item_key = ? ORDER BY t.id`).bind(key).all();
+      // 6팀 전체 답안 (미제출 팀은 answer: null, correct: false) — 큰 화면 동시 공개용
+      const { results: all } = await db.prepare(
+        `SELECT t.id AS team_id, t.name, t.sleigh_color AS color, s.raw_answer AS answer, COALESCE(s.is_correct, 0) AS correct
+         FROM teams t LEFT JOIN submissions s
+           ON s.team_id = t.id AND s.round = 'reindeer' AND s.item_key = ?
+         ORDER BY t.id`).bind(key).all();
+      const submissions = all.map((r) => ({
+        team_id: r.team_id, name: r.name, color: r.color,
+        answer: r.answer ?? null, correct: !!r.correct,
+      }));
       state.reindeerLocked = [...new Set([...(state.reindeerLocked || []), key])];
       await putState(env, state);
       return json({
         ok: true, state, item_key: key,
         reveal: parseJsonArray(row?.accepted_json)[0] ?? null, // 진행자 정답 공개용
-        correctTeams: tally.filter((x) => x.is_correct).map((x) => x.name),
+        correctTeams: submissions.filter((x) => x.correct).map((x) => x.name),
+        submissions,
       });
     }
     case 'unlockQuestion': {
@@ -768,9 +809,9 @@ async function handleControl(request, env, ctx, role) {
         const p = body.poll;
         const clamp = (n, lo) => Math.max(lo, Number(n) || lo);
         state.poll = {
-          team: clamp(p.team ?? state.poll.team, 2000),
-          sleigh: clamp(p.sleigh ?? state.poll.sleigh, 2000),
-          lineup: clamp(p.lineup ?? state.poll.lineup, 2000),
+          team: clamp(p.team ?? state.poll.team, POLL_MIN),
+          sleigh: clamp(p.sleigh ?? state.poll.sleigh, POLL_MIN),
+          lineup: clamp(p.lineup ?? state.poll.lineup, POLL_MIN),
         };
       }
       await putState(env, state);
@@ -884,7 +925,8 @@ async function handleScore(request, env, url, role) {
     ]);
     let snapshotVersion = 0;
     try { snapshotVersion = (await env.XMAS_KV.get(SNAPSHOT_KEY, 'json'))?.version || 0; } catch { /* */ }
-    return json({ ok: true, scores, state, adjustments, log, snapshotVersion, notionBackup: !!env.NOTION_TOKEN, serverTime: now() });
+    const reindeerBoard = await computeReindeerBoard(env);
+    return json({ ok: true, scores, state, adjustments, log, snapshotVersion, reindeerBoard, notionBackup: !!env.NOTION_TOKEN, serverTime: now() });
   }
   if (request.method === 'DELETE') {
     const id = Number(url.searchParams.get('id'));

@@ -8,6 +8,7 @@
 | `bg.webp` | 1600×900 (16:9) | 3D 점토 눈밭 배경. 지평선 높이는 config `track.horizonY` 와 맞춰 주세요 |
 | `sleigh-1.png` ~ `sleigh-6.png` | 500×340 (투명 PNG) | 팀별 썰매. 화면에서는 250×170 비율로 그려집니다 |
 | `flag-1.png` ~ `flag-6.png` | 128×192 (투명 PNG) | 팀별 깃발 |
+| `default-rudolph.svg` | 정사각형 SVG/PNG | 아바타가 없거나 안 열릴 때 쓰는 기본 루돌프 (지금은 임시 그림) |
 | `sleigh-config.json` | - | 좌표·크기·속도 설정 |
 
 ## sleigh-config.json 주요 값
@@ -21,7 +22,9 @@
 - `flag.x/y`: 깃발 기둥 아래 끝 위치(썰매 이미지 기준 비율)
 - `sleighs[].avatarSlots`, `sleighs[].flag`: 특정 팀 썰매만 위치가 다를 때 덮어쓰기
 - `durationMs`: 주행 시간(ms)
-- `scoreMax`: `"auto"`(1등 기준 자동) 또는 숫자(이 점수 = 지평선)
+- `scoreMax`: 지평선에 해당하는 점수. 현재 **200 고정** (예상 만점 170 + 보너스 여유). `"auto"`로 하면 1등 기준 자동
+- `assets.*`: 파일명을 바꾸면 그 파일을 씀. `.png`, `.webp`, `.svg` 모두 가능 (예: `"sleigh": "sleigh-{id}.svg"`)
+- `assets.defaultAvatar`: 기본 루돌프 파일명. 이 파일도 없으면 🦌 글자로 표시
 
 ## 확인 방법
 

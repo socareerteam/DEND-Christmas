@@ -119,6 +119,8 @@ async function main() {
   const results = (await Promise.all(flood)).flat();
   const acceptedAfterLock = results.filter((r) => r.status === 200 && r.at && r.at > lockedAt).length;
   ok(lock.data.reveal === '정답1', '마감 응답에 진행자용 정답 공개 값 포함');
+  ok(Array.isArray(lock.data.submissions) && lock.data.submissions.length === 6 &&
+     lock.data.submissions.every((x) => 'answer' in x && 'correct' in x && x.name && x.color), '마감 응답에 6팀 전체 답안 배열 (큰 화면 동시 공개용)');
   ok(after.status === 403 && after.data.error === 'LOCKED', `마감 직후 제출 403 LOCKED (응답 ${dt}ms)`);
   ok(acceptedAfterLock === 0, `마감 경합 중 ${results.length}건 제출 → 마감 이후 저장 0건`);
   const st2 = await call('/api/team/state', { t: tokens[0] });
@@ -146,6 +148,10 @@ async function main() {
   ok(trig2.data.snapshot.teams.find((x) => x.id === 3).prev === t3.score, '다음 트리거 시 prev = 직전 score');
 
   console.log('\n[추가] 운영 기능');
+  const sc = (await call('/api/admin/score', { key: ADMIN })).data;
+  ok(sc.state.scoring.reindeerDefault === 0 && sc.state.scoring.aurora.join() === '40,35,30,25,20,15' && sc.state.scoring.hideout[0] === 100, '확정 점수표 적용 (1R 0 · 2R 40~15 · 은신처 100~50)');
+  ok(sc.state.poll.team === 2000 && sc.state.poll.sleigh === 2000 && sc.state.poll.lineup === 2000, '조회 주기 2초');
+  ok(sc.reindeerBoard && sc.reindeerBoard.totalQuestions === 11 && sc.reindeerBoard.rows.length === 6 && sc.reindeerBoard.rows[0].rank === 1, '1R 집계판 (정답 수 · 11문항 · 동점 순위)');
   const fix = await call('/api/admin/score', { method: 'POST', key: ADMIN, body: { team_id: 1, delta: -5, category: 'fix', reason: '오채점 보정' } });
   ok(fix.status === 200, '수동 보정(fix) 기록');
   const anyCat = await call('/api/admin/score', { method: 'POST', key: ADMIN, body: { team_id: 1, delta: 3, category: 'manual' } });

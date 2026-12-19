@@ -30,6 +30,14 @@
   #emergency h2 { font-size: 5vh; margin: 0 0 2vh; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .small-input { width: 80px; padding: 7px; border: 1px solid var(--line); border-radius: 8px; }
+  /* 인페이지 확인창 (브라우저 confirm/prompt 대체 — 내장 브라우저·iframe 에서도 동작) */
+  #askBox { position: fixed; inset: 0; background: rgba(15,21,18,.55); z-index: 200; display: none; align-items: center; justify-content: center; padding: 16px; }
+  #askBox.show { display: flex; }
+  #askBox .panel { background: #fff; border-radius: 14px; padding: 22px; width: 100%; max-width: 420px; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+  #askBox p { margin: 0 0 14px; font-weight: 700; line-height: 1.5; white-space: pre-line; }
+  #askBox .row { justify-content: flex-end; margin-top: 14px; }
+  .rk { font-weight: 900; width: 48px; }
+  .pts { display: flex; gap: 4px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -106,6 +114,11 @@
         </div>
       </div>
       <div class="card">
+        <h3>⑤ 1R 순록 집계판 <span class="muted" id="r1Meta"></span></h3>
+        <p class="muted" style="margin:0 0 8px">1R은 문항 자동 점수 없이, 누적 정답 수 순위대로 <b>20 / 16 / 12 / 10점</b>을 아래 버튼으로 부여합니다. (동점은 같은 순위)</p>
+        <table id="r1Table"></table>
+      </div>
+      <div class="card">
         <h3>④ 실시간 제출 로그</h3>
         <div class="log" id="subLog"></div>
       </div>
@@ -175,6 +188,13 @@
   <div class="row" style="justify-content:space-between"><h2>🎄 실시간 팀 점수</h2><button class="btn ghost" id="emClose">닫기 (Esc)</button></div>
   <table id="emTable"></table>
 </div>
+<div id="askBox" role="dialog" aria-modal="true" aria-labelledby="askMsg">
+  <div class="panel">
+    <p id="askMsg"></p>
+    <input class="input hidden" id="askInput" autocomplete="off">
+    <div class="row"><button class="btn small ghost" id="askNo">취소</button><button class="btn small red" id="askYes">확인</button></div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script src="/config.js"></script>
@@ -190,6 +210,33 @@ const RN = { lobby: '대기', reindeer: '1R 순록', aurora: '2R 오로라', san
 
 function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400); }
 const A = (path, opt = {}) => api(path, { ...opt, adminKey: KEY });
+
+/** 내용이 바뀐 경우에만 다시 그림 → 3초 갱신 중에도 버튼 클릭이 사라지지 않음. 바뀌었으면 true */
+function setHTML(el, html) {
+  if (el._html === html) return false;
+  el.innerHTML = html; el._html = html;
+  return true;
+}
+
+/** 인페이지 확인창. ask('메시지') → true/false · ask('메시지', 'RESET') → 입력값이 RESET 일 때만 true */
+function ask(message, mustType) {
+  return new Promise((resolve) => {
+    const box = $('askBox'), input = $('askInput');
+    $('askMsg').textContent = message + (mustType ? `\n확인하려면 ${mustType} 을(를) 입력하세요.` : '');
+    input.classList.toggle('hidden', !mustType);
+    input.value = '';
+    box.classList.add('show');
+    (mustType ? input : $('askYes')).focus();
+    const done = (v) => { box.classList.remove('show'); $('askYes').onclick = $('askNo').onclick = input.onkeydown = null; resolve(v); };
+    $('askYes').onclick = () => {
+      if (mustType && input.value.trim() !== mustType) { input.focus(); input.select(); toast(`${mustType} 을(를) 정확히 입력하세요`); return; }
+      done(true);
+    };
+    $('askNo').onclick = () => done(false);
+    input.onkeydown = (e) => { if (e.key === 'Enter') $('askYes').click(); if (e.key === 'Escape') done(false); };
+    box.onclick = (e) => { if (e.target === box) done(false); };
+  });
+}
 const control = (body) => A('/api/admin/control', { method: 'POST', body });
 
 async function act(fn, okMsg) {
@@ -237,43 +284,62 @@ function renderPlay() {
   $('notionPill').textContent = D.notionBackup ? '노션 백업 ON' : '노션 백업 OFF';
   $('notionPill').style.background = D.notionBackup ? '#2f7d4f' : '#555';
 
-  $('roundBtns').innerHTML = ['lobby', 'reindeer', 'aurora', 'santa', 'ended'].map((r) =>
-    `<button class="btn small ${r === s.activeRound ? 'sel' : 'ghost'}" data-round="${r}">${RN[r]}</button>`).join('');
-  $('roundBtns').querySelectorAll('button').forEach((b) => b.onclick = () => {
-    if (b.dataset.round === 'ended' && !confirm('게임을 종료하면 모든 문항이 마감됩니다. 진행할까요?')) return;
+  if (setHTML($('roundBtns'), ['lobby', 'reindeer', 'aurora', 'santa', 'ended'].map((r) =>
+    `<button class="btn small ${r === s.activeRound ? 'sel' : 'ghost'}" data-round="${r}">${RN[r]}</button>`).join('')))
+  $('roundBtns').querySelectorAll('button').forEach((b) => b.onclick = async () => {
+    if (b.dataset.round === 'ended' && !(await ask('게임을 종료하면 모든 문항이 마감됩니다. 진행할까요?'))) return;
     act(() => control({ action: 'setRound', round: b.dataset.round }), `라운드 전환: ${RN[b.dataset.round]}`);
   });
 
   const locked = new Set(s.reindeerLocked || []);
   const keys = Array.from({ length: 11 }, (_, i) => `q${i + 1}`);
   const cur = $('qSel').value || s.activeQuestion || 'q1';
-  $('qSel').innerHTML = keys.map((k) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${k.toUpperCase()}${locked.has(k) ? ' 🔒' : k === s.activeQuestion ? ' ●' : ''}</option>`).join('');
+  setHTML($('qSel'), keys.map((k) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${k.toUpperCase()}${locked.has(k) ? ' 🔒' : k === s.activeQuestion ? ' ●' : ''}</option>`).join(''));
+  if ($('qSel').value !== cur) $('qSel').value = cur;
 
   $('snapInfo').textContent = `썰매 스냅샷 v${D.snapshotVersion} · 마지막 갱신 ${kstTime(s.updatedAt)}`;
 
   const rows = [...D.scores].sort((a, b) => a.id - b.id);
-  $('scoreTable').innerHTML = `<tr><th>팀</th><th class="num">1R</th><th class="num">2R</th><th class="num">3R</th><th class="num">은신처</th><th class="num">보정</th><th class="num">총점</th><th></th></tr>` +
+  const scoreChanged = setHTML($('scoreTable'), `<tr><th>팀</th><th class="num">1R</th><th class="num">2R</th><th class="num">3R</th><th class="num">은신처</th><th class="num">보정</th><th class="num">총점</th><th></th></tr>` +
     rows.map((t) => `<tr><td><span class="team-dot" style="background:${esc(t.color)}"></span> ${esc(t.name)}</td>
       <td class="num">${t.byRound.reindeer}</td><td class="num">${t.byRound.aurora}</td><td class="num">${t.byRound.santa}</td><td class="num">${t.byRound.hideout}</td>
       <td class="num">${t.adjustments}</td><td class="num"><b>${t.total}</b></td>
-      <td><button class="btn small ghost" data-ice="${t.id}">+10 아이스</button></td></tr>`).join('');
-  $('scoreTable').querySelectorAll('[data-ice]').forEach((b) => b.onclick = () => {
+      <td><button class="btn small ghost" data-ice="${t.id}">+10 아이스</button></td></tr>`).join(''));
+  if (scoreChanged) $('scoreTable').querySelectorAll('[data-ice]').forEach((b) => b.onclick = async () => {
     const name = D.scores.find((x) => x.id === +b.dataset.ice).name;
-    if (D.adjustments.some((a) => a.team_id === +b.dataset.ice && a.category === 'icebreaking') && !confirm(`${name}은(는) 이미 아이스브레이킹 점수를 받았습니다. 또 줄까요?`)) return;
+    if (D.adjustments.some((a) => a.team_id === +b.dataset.ice && a.category === 'icebreaking') && !(await ask(`${name}은(는) 이미 아이스브레이킹 점수를 받았습니다. 또 줄까요?`))) return;
     act(() => A('/api/admin/score', { method: 'POST', body: { team_id: +b.dataset.ice, delta: 10, category: 'icebreaking', reason: '아이스브레이킹 완료' } }), `${name} +10`);
   });
-  if (!$('adjTeam').options.length) $('adjTeam').innerHTML = rows.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  // 팀 이름이 바뀌면 바로 반영 (선택값 유지)
+  const selTeam = $('adjTeam').value;
+  const opts = rows.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  if ($('adjTeam').innerHTML !== opts) { $('adjTeam').innerHTML = opts; if (selTeam) $('adjTeam').value = selTeam; }
 
-  $('adjLog').innerHTML = D.adjustments.map((a) => `<div>${kstTime(a.created_at)} · ${esc(a.name)} <b>${a.delta > 0 ? '+' : ''}${a.delta}</b> (${esc(a.category)}) ${esc(a.reason || '')} <button class="btn small ghost" data-undo="${a.id}">취소</button></div>`).join('') || '<span class="muted">보정 기록 없음</span>';
-  $('adjLog').querySelectorAll('[data-undo]').forEach((b) => b.onclick = () => confirm('이 보정 기록을 삭제할까요?') && act(() => A(`/api/admin/score?id=${b.dataset.undo}`, { method: 'DELETE' }), '보정 취소'));
+  const adjChanged = setHTML($('adjLog'), D.adjustments.map((a) => `<div>${kstTime(a.created_at)} · ${esc(a.name)} <b>${a.delta > 0 ? '+' : ''}${a.delta}</b> (${esc(a.category)}) ${esc(a.reason || '')} <button class="btn small ghost" data-undo="${a.id}">취소</button></div>`).join('') || '<span class="muted">보정 기록 없음</span>');
+  if (adjChanged) $('adjLog').querySelectorAll('[data-undo]').forEach((b) => b.onclick = async () => (await ask('이 보정 기록을 삭제할까요?')) && act(() => A(`/api/admin/score?id=${b.dataset.undo}`, { method: 'DELETE' }), '보정 취소'));
 
-  $('subLog').innerHTML = D.log.map((r) => {
+  // 1R 집계판
+  const r1 = D.reindeerBoard || { rows: [], totalQuestions: 0, lockedQuestions: 0 };
+  $('r1Meta').textContent = `· 마감 ${r1.lockedQuestions}/${r1.totalQuestions}문항`;
+  const given = (id) => D.adjustments.filter((a) => a.team_id === id && a.reason === '1R 순위 점수').reduce((n, a) => n + a.delta, 0);
+  const r1Changed = setHTML($('r1Table'), `<tr><th>순위</th><th>팀</th><th class="num">정답</th><th>1R 점수 부여</th><th class="num">부여됨</th></tr>` +
+    r1.rows.map((r) => `<tr><td class="rk">${r.rank}위</td><td><span class="team-dot" style="background:${esc(r.color)}"></span> ${esc(r.name)}</td>
+      <td class="num"><b>${r.correct}</b> / ${r1.totalQuestions}</td>
+      <td><div class="pts">${[20, 16, 12, 10].map((p) => `<button class="btn small ${p === [20, 16, 12, 10][r.rank - 1] ? '' : 'ghost'}" data-r1="${r.team_id}" data-p="${p}">+${p}</button>`).join('')}</div></td>
+      <td class="num">${given(r.team_id) || '-'}</td></tr>`).join(''));
+  if (r1Changed) $('r1Table').querySelectorAll('[data-r1]').forEach((b) => b.onclick = async () => {
+    const id = +b.dataset.r1, p = +b.dataset.p, name = r1.rows.find((x) => x.team_id === id).name;
+    if (given(id) && !(await ask(`${name}은(는) 이미 1R 점수 ${given(id)}점을 받았습니다. +${p}점을 더 줄까요?`))) return;
+    act(() => A('/api/admin/score', { method: 'POST', body: { team_id: id, delta: p, category: 'bonus', reason: '1R 순위 점수' } }), `${name} 1R +${p}`);
+  });
+
+  setHTML($('subLog'), D.log.map((r) => {
     const mark = r.round === 'hideout' ? '🏁' : r.is_correct ? '✅' : '❌';
     const extra = r.rank ? ` ${r.rank}등` : '';
     const pts = r.is_correct && r.points ? ` (+${r.points})` : '';
     const ans = r.round === 'hideout' ? (r.note ? `“${esc(r.note)}”` : '') : esc(r.raw_answer || '');
     return `<div>[${kstTime(r.created_at)}] ${esc(r.name)} · ${RN[r.round]} ${esc(r.item_key)} → ${mark}${extra}${pts} <span class="muted">${ans}</span></div>`;
-  }).join('') || '<span class="muted">아직 제출이 없습니다</span>';
+  }).join('') || '<span class="muted">아직 제출이 없습니다</span>');
 
   renderEmergency();
 }
@@ -282,9 +348,10 @@ function renderPlay() {
 $('openQ').onclick = () => act(() => control({ action: 'openQuestion', item_key: $('qSel').value }), `${$('qSel').value.toUpperCase()} 열림`);
 $('lockQ').onclick = async () => {
   const r = await act(() => control({ action: 'lockQuestion', item_key: $('qSel').value }), '마감 완료');
-  if (r) $('revealBox').innerHTML = `<div class="reveal">🔒 ${esc(r.item_key.toUpperCase())} 정답: <b>${esc(r.reveal ?? '-')}</b> · 정답 팀: ${r.correctTeams.map(esc).join(', ') || '없음'}</div>`;
+  if (r) $('revealBox').innerHTML = `<div class="reveal">🔒 ${esc(r.item_key.toUpperCase())} 정답: <b>${esc(r.reveal ?? '-')}</b> · 정답 팀: ${r.correctTeams.map(esc).join(', ') || '없음'}
+    <div style="margin-top:6px;font-weight:400">${(r.submissions || []).map((x) => `${x.answer == null ? '—' : x.correct ? '✅' : '❌'} ${esc(x.name)}: ${x.answer == null ? '미제출' : esc(x.answer)}`).join(' · ')}</div></div>`;
 };
-document.querySelectorAll('[data-lock]').forEach((b) => b.onclick = () => confirm(`${RN[b.dataset.lock]} 전체를 마감할까요?`) && act(() => control({ action: 'lockRound', round: b.dataset.lock }), '라운드 마감'));
+document.querySelectorAll('[data-lock]').forEach((b) => b.onclick = async () => (await ask(`${RN[b.dataset.lock]} 전체를 마감할까요?`)) && act(() => control({ action: 'lockRound', round: b.dataset.lock }), '라운드 마감'));
 $('pauseBtn').onclick = () => act(() => control({ action: 'setSubmissionsOpen', open: !D.state.submissionsOpen }));
 $('setDl').onclick = () => act(() => control({ action: 'setDeadline', minutes: Number($('minInput').value) }), '카운트다운 시작');
 $('clearDl').onclick = () => act(() => control({ action: 'setDeadline', deadlineAt: null }), '카운트다운 해제');
@@ -334,7 +401,7 @@ function renderAnswers() {
     else a[el.dataset.f] = el.value;
   });
   $('ansTable').querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
-    if (!confirm('이 정답 행을 삭제할까요?')) return;
+    if (!(await ask('이 정답 행을 삭제할까요?'))) return;
     await act(() => A(`/api/admin/answers?id=${b.dataset.del}`, { method: 'DELETE' }), '삭제됨');
     loadAnswers();
   });
@@ -355,7 +422,7 @@ function renderTeams() {
       <td><textarea data-f="avatars" style="min-height:70px">${esc((t.avatars || []).join('\n'))}</textarea></td></tr>`).join('');
   $('rotateBtns').innerHTML = rows.map((t) => `<button class="btn small ghost" data-rot="${t.id}">${esc(t.name)} 재발급</button>`).join('');
   $('rotateBtns').querySelectorAll('[data-rot]').forEach((b) => b.onclick = async () => {
-    if (!confirm('기존 링크가 즉시 무효가 됩니다. 재발급할까요?')) return;
+    if (!(await ask('기존 링크가 즉시 무효가 됩니다. 재발급할까요?'))) return;
     const r = await act(() => control({ action: 'rotateToken', team_id: +b.dataset.rot }));
     if (r) $('rotateOut').innerHTML += `<div class="reveal">${r.team_id}팀 새 링크 (지금만 표시): <code style="user-select:all">${esc(r.url)}</code></div>`;
   });
@@ -388,12 +455,12 @@ $('saveScoring').onclick = () => act(() => control({
   scoring: { reindeerDefault: +$('scR').value, santaDefault: +$('scS').value, aurora: $('scA').value.split(',').map(Number), hideout: $('scH').value.split(',').map(Number) },
   poll: { team: +$('pT').value, sleigh: +$('pS').value, lineup: +$('pL').value },
 }), '저장됨');
-$('resetBtn').onclick = () => {
-  if (prompt('리허설 데이터를 초기화합니다. 확인하려면 RESET 을 입력하세요') !== 'RESET') return;
+$('resetBtn').onclick = async () => {
+  if (!(await ask('리허설 데이터(제출·보정·라운드 상태·썰매)를 초기화합니다.', 'RESET'))) return;
   act(() => control({ action: 'resetGame', confirm: 'RESET' }), '초기화 완료');
 };
-$('revokeBtn').onclick = () => {
-  if (prompt('모든 팀 링크를 무효화합니다. 확인하려면 REVOKE 를 입력하세요') !== 'REVOKE') return;
+$('revokeBtn').onclick = async () => {
+  if (!(await ask('모든 팀 링크를 무효화합니다. 노션 임베드가 전부 멈춥니다.', 'REVOKE'))) return;
   act(() => control({ action: 'revokeAllTokens', confirm: 'REVOKE' }), '모든 링크 무효화');
 };
 

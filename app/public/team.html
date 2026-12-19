@@ -50,7 +50,7 @@
     <div class="progress"><i id="s-bar" style="width:0%"></i></div>
     <div id="s-houses"></div>
     <div class="pieces-line" id="s-pieces"></div>
-    <a id="s-hideout" class="btn red block center hidden" style="text-decoration:none;margin-top:10px">🎁 은신처 최종 제출 바로가기 →</a>
+    <a id="s-hideout" class="btn red block center hidden" target="_blank" rel="noopener noreferrer" style="text-decoration:none;margin-top:10px">🎁 은신처 최종 제출 바로가기 →</a>
     <div class="muted center" id="s-hint" style="margin-top:8px">5개 집을 모두 맞히면 은신처 버튼이 열립니다.</div>
   </section>
 
@@ -93,7 +93,8 @@ async function load() {
   clockOffset = new Date(d.serverTime).getTime() - Date.now();
   render();
   const r = d.state.activeRound;
-  return (r === 'lobby' || r === 'ended') ? Math.max(10000, d.state.poll.team * 2) : d.state.poll.team;
+  // 대기·종료 중에는 2배 간격 (라운드 시작은 몇 초 안에 반영)
+  return (r === 'lobby' || r === 'ended') ? d.state.poll.team * 2 : d.state.poll.team;
 }
 
 function render() {

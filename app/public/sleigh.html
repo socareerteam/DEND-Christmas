@@ -157,12 +157,17 @@ function buildTeams() {
       const size = p.size * sw;
       a.className = 'avatar';
       a.style.cssText = `left:${p.x * sw}px;top:${p.y * sh}px;width:${size}px;height:${size}px;border:3px solid ${t.color}`;
+      // 아바타 순서: 팀원 루돌프 URL → 기본 루돌프 SVG(assets.defaultAvatar) → 🦌 글자 (최종 폴백)
       const url = (t.avatars || [])[i];
-      if (url) {
+      const def = CFG.assets.defaultAvatar ? ASSET + CFG.assets.defaultAvatar : null;
+      const emoji = () => { a.classList.add('ph'); a.style.background = t.color; a.textContent = '🦌'; };
+      const show = (src, next) => {
         const im = new Image(); im.alt = ''; im.referrerPolicy = 'no-referrer';
-        im.onerror = () => { a.classList.add('ph'); a.style.background = t.color; a.textContent = '🦌'; im.remove(); };
-        im.src = url; a.appendChild(im);
-      } else { a.classList.add('ph'); a.style.background = t.color; a.textContent = '🦌'; }
+        im.onerror = () => { im.remove(); next(); };
+        im.src = src; a.appendChild(im);
+      };
+      const showDefault = () => (def ? show(def, emoji) : emoji());
+      if (url) show(url, showDefault); else showDefault();
       inner.appendChild(a);
     });
 

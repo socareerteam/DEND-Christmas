@@ -24,8 +24,9 @@
 <!-- 슬라이드 A · 1R 순록 퀴즈 -->
 <button data-xmas="openRound" data-arg="reindeer">1R 시작</button>
 <button data-xmas="openQuestion" data-arg="q3">▶ Q3 열기</button>
-<button data-xmas="lockQuestion" data-arg="q3" data-reveal="#ans-q3">🔒 마감 & 정답 공개</button>
-<div id="ans-q3"></div>   <!-- 마감 시 서버가 돌려준 정답이 여기에 표시 -->
+<button data-xmas="lockQuestion" data-arg="q3" data-reveal="#ans-q3" data-board="#board-q3">🔒 마감 & 6팀 답안 공개</button>
+<div id="ans-q3"></div>     <!-- 마감 시 정답이 여기에 표시 -->
+<div id="board-q3"></div>   <!-- 마감 시 6팀 답안 + ✅ 정답 / ❌ 오답 / — 미제출 카드가 동시에 표시 -->
 
 <!-- 2R · 3R 시작 -->
 <button data-xmas="openRound" data-arg="aurora">2R 오로라 시작</button>
@@ -60,7 +61,8 @@
 
 ```js
 await XmasDeck.openQuestion('q3');
-const r = await XmasDeck.lockQuestion('q3'); // r.reveal = 정답, r.correctTeams = 맞힌 팀
+const r = await XmasDeck.lockQuestion('q3'); // r.reveal = 정답, r.submissions = 6팀 [{name, color, answer, correct}]
+XmasDeck.renderBoard('#board-q3', r.submissions); // 카드 직접 그리기
 await XmasDeck.triggerSleigh('1R 순록 마을 종료');
 ```
 

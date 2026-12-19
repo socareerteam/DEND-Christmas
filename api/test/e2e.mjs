@@ -93,7 +93,8 @@ async function main() {
   const t2 = await desk.newPage(); watch(t2, 'team2');
   await Promise.all([t1.goto(`${APP}/team?t=${tokens[0]}`), t1b.goto(`${APP}/team?t=${tokens[0]}`), t2.goto(`${APP}/team?t=${tokens[1]}`)]);
   ok(await waitText(t1, '#v-lobby', '곧 게임이 시작됩니다'), '팀1 대기 화면');
-  ok(await waitText(t2, '#teamName', '2팀'), '팀2 화면에 자기 팀 이름');
+  const t2name = (await api('/api/team/state', { t: tokens[1] })).data.team.name;
+  ok(await waitText(t2, '#teamName', t2name), `팀2 화면에 자기 팀 이름 (${t2name})`);
   const overflow = await t1.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok(overflow <= 1, `모바일 375px 가로 넘침 없음 (${overflow}px)`);
   const badPage = await desk.newPage(); watch(badPage, 'bad-token');
@@ -118,6 +119,8 @@ async function main() {
   await t1.screenshot({ path: `${SHOTS}/03-team-1r-submitted.png`, fullPage: true });
   await admin.click('#lockQ');
   ok(await waitText(admin, '#revealBox', '정답1', 8000), '마감 → 운영 콘솔에 정답·정답 팀 공개');
+  ok(await waitText(admin, '#revealBox', '미제출', 3000), '마감 → 6팀 답안(미제출 포함) 함께 표시');
+  ok(await waitText(admin, '#r1Table', '1 / 11', 8000), '1R 집계판: 1팀 정답 1/11 · 순위 표시');
   ok(await waitText(t1, '#r-fb', '🎉'), '팀1 화면: 🎉 정답 표시');
   ok(await waitText(t2, '#r-fb', '제출하지 않았습니다'), '팀2 화면: 미제출 · 마감됨');
   ok(await t1.locator('#r-input').isDisabled(), '마감 후 입력창 잠김');
@@ -171,12 +174,14 @@ async function main() {
   let dl = null;
   for (let i = 0; i < 20 && !dl; i++) { await sleep(300); dl = (await control({ action: 'getState' })).data.state.deadlineAt; }
   ok(!!dl, '운영 콘솔 카운트다운 시작 → 서버 반영');
-  await t1.click('#s-hideout');
-  ok(await waitText(t1, '#okLine', '5/5', 10000), '은신처 진입 → 5/5 자동 확인');
-  await t1.fill('#note', 'QC 한마디 테스트');
-  await t1.click('#submitBtn');
-  ok(await waitText(t1, '#doneTitle', '1등', 10000), '은신처 제출 → "전체 1등으로 도착"');
-  await t1.screenshot({ path: `${SHOTS}/07-hideout-done.png`, fullPage: true });
+  const [hp] = await Promise.all([t1.context().waitForEvent('page'), t1.click('#s-hideout')]);
+  watch(hp, 'hideout');
+  ok(!!hp, '은신처 버튼 → 새 탭으로 열림');
+  ok(await waitText(hp, '#okLine', '5/5', 10000), '은신처 진입 → 5/5 자동 확인');
+  await hp.fill('#note', 'QC 한마디 테스트');
+  await hp.click('#submitBtn');
+  ok(await waitText(hp, '#doneTitle', '1등', 10000), '은신처 제출 → "전체 1등으로 도착"');
+  await hp.screenshot({ path: `${SHOTS}/07-hideout-done.png`, fullPage: true });
   ok(await waitText(lineup, '#rows', 'QC 한마디 테스트', 15000), '라인업 보드에 1등·한마디 실시간 반영');
   ok(await lineup.locator('#timer:not(.hidden)').waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false), '라인업 카운트다운 표시');
   await lineup.screenshot({ path: `${SHOTS}/08-lineup.png` });
@@ -191,7 +196,7 @@ async function main() {
   await sleep(3500);
   const board = (await api('/api/admin/score', { key: ADMIN })).data.scores;
   const s1 = board.find((s) => s.id === 1);
-  ok(s1.byRound.reindeer === 10 && s1.byRound.aurora === 40 && s1.byRound.hideout === 100 && s1.adjustments === 10,
+  ok(s1.byRound.reindeer === 0 && s1.byRound.aurora === 40 && s1.byRound.hideout === 100 && s1.adjustments === 10,
     `1팀 점수 집계: 1R ${s1.byRound.reindeer} + 2R ${s1.byRound.aurora} + 은신처 ${s1.byRound.hideout} + 아이스 ${s1.adjustments} = ${s1.total}`);
   await admin.fill('#roundLabel', 'QC 라운드 종료');
   const t0 = Date.now();
@@ -204,6 +209,7 @@ async function main() {
   ok(embMoved, `노션 임베드 화면 썰매 출발 (${(embAt / 1000).toFixed(1)}초 후)`);
   await sleep(5000);
   ok(await waitText(tv, '#chips', String(s1.total), 5000), `썰매 점수 칩 = 서버 총점 ${s1.total}`);
+  ok(await tv.evaluate(() => [...document.querySelectorAll('.avatar img')].some((i) => i.src.includes('default-rudolph') && i.naturalWidth > 0)), '아바타 미등록 → 기본 루돌프 SVG 표시');
   await tv.screenshot({ path: `${SHOTS}/09-sleigh-tv.png` });
   await emb.screenshot({ path: `${SHOTS}/10-sleigh-embed-mobile.png` });
 
@@ -214,8 +220,18 @@ async function main() {
   await admin.click('#emClose');
   await admin.click('.tab[data-tab="answers"]');
   ok(await waitText(admin, '#ansTable', '과자', 10000), '정답지 탭: 정답 목록 조회');
+  await admin.click('.tab[data-tab="play"]');
+  await admin.click('[data-r1="1"][data-p="20"]');
+  await sleep(1500);
+  const s1b = (await api('/api/admin/score', { key: ADMIN })).data.scores.find((x) => x.id === 1);
+  ok(s1b.byRound.reindeer === 20 && s1b.adjustments === 10 && s1b.total === 170, `1R 순위 점수 +20 → 1R 칸 ${s1b.byRound.reindeer} · 보정 ${s1b.adjustments} · 총점 ${s1b.total} (만점 170)`);
   await admin.click('.tab[data-tab="teams"]');
   ok(await admin.locator('#teamTable tr[data-id="6"]').isVisible(), '팀·아바타 탭: 6팀 표시');
+  await admin.fill('#teamTable tr[data-id="2"] [data-f="name"]', 'QC루돌프팀');
+  await admin.click('#saveTeams');
+  await sleep(1500);
+  await admin.click('.tab[data-tab="play"]');
+  ok(await waitText(admin, '#adjTeam', 'QC루돌프팀', 6000), '팀 이름 변경 → 보정 드롭다운에 즉시 반영');
   await admin.click('.tab[data-tab="settings"]');
   ok((await admin.inputValue('#scA')).startsWith('40'), '점수 설정 탭: 현재 점수 규칙 표시');
   await admin.click('.tab[data-tab="play"]');
@@ -236,7 +252,18 @@ async function main() {
   await deck.click('button[data-xmas="openRound"][data-arg="reindeer"]');
   await sleep(1500);
   ok((await api('/api/admin/control', { method: 'POST', key: ADMIN, body: { action: 'getState' } })).data.state.activeRound === 'reindeer', '발표 예제 버튼(SDK) → 라운드 전환 동작');
+  // 발표 예제: 문항 열기 → 마감 시 6팀 답안 카드 동시 표시
+  await deck.click('button[data-xmas="openQuestion"][data-arg="q3"]');
+  await sleep(1200);
+  await deck.click('button[data-xmas="lockQuestion"][data-arg="q3"]');
+  ok(await deck.locator('#board-q3 > div > div').count().then(async () => { await sleep(1500); return (await deck.locator('#board-q3 > div > div').count()) === 6; }), '발표 예제: 마감 → 6팀 답안 카드 표시');
+  ok(await waitText(deck, '#board-q3', '미제출', 3000), '발표 예제: 미제출 팀 — 표시');
+  await deck.screenshot({ path: `${SHOTS}/14-deck-board.png` });
+  // 게임 종료: 브라우저 팝업 대신 인페이지 확인창
   await admin.click('#roundBtns [data-round="ended"]');
+  ok(await admin.locator('#askBox.show').waitFor({ timeout: 5000 }).then(() => true, () => false), '종료 버튼 → 인페이지 확인창 표시');
+  await admin.screenshot({ path: `${SHOTS}/15-admin-ask.png` });
+  await admin.click('#askYes');
   await sleep(2000);
   const endSub = await api('/api/submit/santa', { method: 'POST', t: tokens[2], body: { item_key: 'h1', answer: '과자' } });
   ok(endSub.status === 403, '게임 종료 → 모든 제출 403');
