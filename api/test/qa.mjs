@@ -14,11 +14,13 @@ import { fileURLToPath } from 'node:url';
 
 const BASE = (process.env.BASE || 'http://localhost:8787').replace(/\/$/, '');
 const ADMIN = process.env.ADMIN_KEY || 'local-admin-secret';
-const PRESENTER = process.env.PRESENTER_KEY || 'local-presenter';
+// 원격 QA 에서 PRESENTER_SECRET 을 안 쓰면 PRESENTER_KEY 를 빈 값으로 → 진행자 키 검사는 건너뜀
+const PRESENTER = process.env.PRESENTER_KEY ?? 'local-presenter';
+const HAS_PRESENTER = !!PRESENTER;
 const RUNS = Number(process.env.RUNS || 15);
 
 const here = dirname(fileURLToPath(import.meta.url));
-const tokens = readFileSync(join(here, '..', 'seed', 'team-urls.generated.txt'), 'utf8')
+const tokens = readFileSync(process.env.TOKENS_FILE || join(here, '..', 'seed', 'team-urls.generated.txt'), 'utf8')
   .trim().split('\n').map((l) => l.split('?t=')[1]);
 if (tokens.length !== 6) throw new Error('team-urls.generated.txt 에 6팀 토큰이 필요합니다');
 
@@ -46,8 +48,10 @@ async function main() {
   ok(h.data?.notionBackup === false, 'NOTION_TOKEN 미설정 상태 (노션 백업 비활성)');
   ok((await call('/api/team/state?t=wrong-token-wrong-token')).status === 401, '잘못된 팀 토큰 → 401');
   ok((await call('/api/admin/score')).status === 401, '운영진 키 없이 /admin API → 401');
-  ok((await call('/api/admin/answers', { key: PRESENTER })).status === 403, '진행자 키로 정답지 조회 → 403');
-  ok((await control({ action: 'resetGame', confirm: 'RESET' }, PRESENTER)).status === 403, '진행자 키로 초기화 → 403');
+  if (HAS_PRESENTER) {
+    ok((await call('/api/admin/answers', { key: PRESENTER })).status === 403, '진행자 키로 정답지 조회 → 403');
+    ok((await control({ action: 'resetGame', confirm: 'RESET' }, PRESENTER)).status === 403, '진행자 키로 초기화 → 403');
+  }
   await reset();
   const st = await call('/api/team/state', { t: tokens[0] });
   ok(st.status === 200 && !JSON.stringify(st.data).includes('정답1'), '팀 상태 응답에 정답 문자열 없음');
@@ -126,8 +130,8 @@ async function main() {
   await call('/api/submit/aurora', { method: 'POST', t: tokens[2], body: { answer: '오로라정답' } });
   await call('/api/admin/score', { method: 'POST', key: ADMIN, body: { team_ids: [1, 2, 3, 4, 5, 6], delta: 10, category: 'icebreaking', reason: '아이스브레이킹' } });
   const s0 = (await call('/api/sleigh/snapshot')).data;
-  const trig = await control({ action: 'triggerSleigh', roundLabel: '2R 오로라 언덕 종료' }, PRESENTER);
-  ok(trig.status === 200, '진행자 키로 triggerSleigh 허용');
+  const trig = await control({ action: 'triggerSleigh', roundLabel: '2R 오로라 언덕 종료' }, HAS_PRESENTER ? PRESENTER : ADMIN);
+  ok(trig.status === 200, HAS_PRESENTER ? '진행자 키로 triggerSleigh 허용' : 'triggerSleigh 허용');
   const [tv, embed] = await Promise.all([call('/api/sleigh/snapshot?mode=tv'), call('/api/sleigh/snapshot?mode=embed')]);
   ok(tv.data.version === s0.version + 1 && embed.data.version === tv.data.version, `version ${s0.version} → ${tv.data.version} (두 화면 동일)`);
   const t3 = tv.data.teams.find((x) => x.id === 3);

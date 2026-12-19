@@ -1,5 +1,7 @@
 # 발표 HTML 연동 키트 · 1페이지 가이드
 
+> 바로 눌러보는 예제: https://dend-xmas-app.pages.dev/deck-example (진행자 키 입력 후 ←/→ 로 슬라이드 이동). 소스는 `app/public/deck-example.html` — 버튼과 iframe 부분만 복사해서 쓰면 됩니다.
+
 진행자 발표 슬라이드(16:9 HTML)에서 게임을 진행하는 방법입니다.
 
 ## 1. SDK 불러오기 (슬라이드 HTML `</body>` 바로 앞)

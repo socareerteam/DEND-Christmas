@@ -1,0 +1,56 @@
+# 수동 실행: 실서버(dend-xmas-api)에서 필수 QA 4항목을 검증하고 테스트 데이터를 모두 지웁니다.
+# ⚠️ 실데이터 보호: 팀·제출·보정 데이터가 하나라도 있으면 실행하지 않습니다. (행사 준비 전·리허설 전용)
+name: Remote QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: '실서버 QA 실행 확인 — RUN-QA 입력'
+        required: true
+
+jobs:
+  qa:
+    if: github.event.inputs.confirm == 'RUN-QA'
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: api }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BASE: https://dend-xmas-api.socareerteam.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+
+      - name: Guard — 실데이터가 있으면 중단
+        run: |
+          COUNTS=$(npx wrangler d1 execute dend-xmas-db --remote --json --command "SELECT (SELECT COUNT(*) FROM teams) t, (SELECT COUNT(*) FROM submissions) s, (SELECT COUNT(*) FROM score_adjustments) a" | node -e "const r=JSON.parse(require('fs').readFileSync(0))[0].results[0];console.log(r.t+' '+r.s+' '+r.a)")
+          echo "teams submissions adjustments = $COUNTS"
+          if [ "$COUNTS" != "0 0 0" ]; then echo "::error::실데이터가 있어 QA를 중단합니다"; exit 1; fi
+
+      - name: Seed temporary teams + sample answers (토큰은 로그에 출력하지 않음)
+        run: |
+          node scripts/seed-teams.mjs --app https://example.invalid > /dev/null
+          npx wrangler d1 execute dend-xmas-db --remote --file seed/teams.generated.sql > /dev/null
+          npx wrangler d1 execute dend-xmas-db --remote --file seed/answers.sample.sql > /dev/null
+          echo "seeded"
+
+      - name: QA (필수 4항목)
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_SECRET }}
+          PRESENTER_KEY: ${{ secrets.PRESENTER_SECRET }}
+          RUNS: '10'
+        run: node test/qa.mjs
+
+      - name: Cleanup — 테스트 데이터 전부 삭제
+        if: always()
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_SECRET }}
+        run: |
+          curl -s -X POST "$BASE/api/admin/control" -H "Content-Type: application/json" -H "X-Admin-Key: $ADMIN_KEY" -d '{"action":"resetGame","confirm":"RESET"}' -o /dev/null -w "resetGame %{http_code}\n" || true
+          npx wrangler d1 execute dend-xmas-db --remote --command "DELETE FROM submissions; DELETE FROM score_adjustments; DELETE FROM answers; DELETE FROM teams;" > /dev/null
+          rm -f seed/*.generated.*
+          echo "cleaned"

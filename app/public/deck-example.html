@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>발표 슬라이드 연동 예제</title>
+<style>
+  /* 진행자 발표 HTML에 xmas-deck-sdk.js 를 붙이는 방법을 보여주는 예제입니다.
+     실제 슬라이드 디자인은 대표님 HTML 을 쓰고, 아래 data-xmas 버튼과 iframe 만 옮겨 붙이면 됩니다. */
+  html, body { margin: 0; height: 100%; background: #111; font-family: 'Pretendard', 'Apple SD Gothic Neo', system-ui, sans-serif; color: #fff; overflow: hidden; }
+  .deck { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .slide { width: 1600px; height: 900px; flex-shrink: 0; transform-origin: center; background: #1b211e; border-radius: 12px; padding: 40px 56px; box-sizing: border-box; display: none; flex-direction: column; }
+  .slide.on { display: flex; }
+  .bar { display: flex; justify-content: space-between; align-items: center; background: #0f1512; border-radius: 16px; padding: 18px 28px; margin-bottom: 22px; }
+  .bar h1 { margin: 0; font-size: 34px; }
+  .body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+  .q { font-size: 44px; font-weight: 800; background: #fff; color: #1d2520; border-radius: 18px; padding: 40px; }
+  .ctrl { display: flex; gap: 12px; flex-wrap: wrap; background: #fff8e6; color: #1d2520; border-radius: 16px; padding: 16px 20px; margin-top: 18px; align-items: center; }
+  .ctrl b { margin-right: 6px; }
+  button { border: 0; border-radius: 10px; padding: 12px 18px; font: 800 18px inherit; cursor: pointer; background: #1d2520; color: #fff; }
+  button.red { background: #d6403a; } button.green { background: #1f7a4d; } button.violet { background: #6b4fd8; }
+  .answer { font-size: 30px; font-weight: 900; color: #d6403a; min-width: 160px; }
+  iframe { flex: 1; border: 0; border-radius: 14px; width: 100%; background: #fff; }
+  .nav { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; z-index: 10; }
+  .nav button { background: rgba(255,255,255,.15); font-size: 14px; padding: 8px 14px; }
+  #keyBox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; z-index: 20; }
+  #keyBox div { background: #fff; color: #1d2520; padding: 26px; border-radius: 14px; width: 420px; }
+  #keyBox input { width: 100%; padding: 12px; font-size: 16px; box-sizing: border-box; margin: 10px 0; border: 1.5px solid #ccc; border-radius: 8px; }
+</style>
+</head>
+<body>
+<div id="keyBox"><div>
+  <b>진행자 키 입력</b>
+  <p style="font-size:14px;color:#666;margin:6px 0">PRESENTER_SECRET (없으면 ADMIN_SECRET). 이 페이지를 닫으면 사라집니다.</p>
+  <input id="keyInput" type="password" autocomplete="off">
+  <button id="keyBtn" style="width:100%">시작</button>
+</div></div>
+
+<div class="deck">
+  <!-- 슬라이드 A · 1R 순록 퀴즈 -->
+  <section class="slide on" id="s1">
+    <div class="bar"><h1>🦌 1R 순록 마을 · Q3</h1><button data-xmas="openRound" data-arg="reindeer">1R 시작</button></div>
+    <div class="body">
+      <div class="q">Q3. (예시) 다음 6개 사진의 공통 키워드는 무엇일까요?</div>
+    </div>
+    <div class="ctrl">
+      <b>진행 버튼</b>
+      <button data-xmas="openQuestion" data-arg="q3">▶ Q3 열기</button>
+      <button class="red" data-xmas="lockQuestion" data-arg="q3" data-reveal="#ans-q3">🔒 문항 마감 & 정답 공개</button>
+      <span>정답:</span><span class="answer" id="ans-q3"></span>
+    </div>
+  </section>
+
+  <!-- 2R / 3R 시작 -->
+  <section class="slide" id="s2">
+    <div class="bar"><h1>🌌 2R 오로라 언덕 · 🏠 3R 산타 마을</h1></div>
+    <div class="body" style="font-size:30px">라운드 시작 버튼을 누르면 참가자 [답안 제출 창]이 자동으로 바뀝니다.</div>
+    <div class="ctrl">
+      <button class="violet" data-xmas="openRound" data-arg="aurora">2R 오로라 시작</button>
+      <button data-xmas="lockRound" data-arg="aurora">2R 마감</button>
+      <button class="green" data-xmas="openRound" data-arg="santa">3R 산타 마을 시작</button>
+      <button data-xmas="startTimer" data-arg="15">⏰ 15분 타이머</button>
+      <button data-xmas="clearTimer">타이머 해제</button>
+    </div>
+  </section>
+
+  <!-- 슬라이드 B · 썰매 출발 -->
+  <section class="slide" id="s3">
+    <div class="bar"><h1>🛷 라운드 종료 — 지금 썰매가 출발합니다!</h1>
+      <button class="red" data-xmas="triggerSleigh" data-arg="라운드 종료">🚀 썰매 출발 트리거</button></div>
+    <iframe src="/sleigh?mode=tv" title="썰매 경주"></iframe>
+  </section>
+
+  <!-- 슬라이드 C · 최종 라인업 -->
+  <section class="slide" id="s4">
+    <div class="bar"><h1>🏆 산타 은신처 도착! 실시간 선착순 라인업</h1>
+      <button data-xmas="openRound" data-arg="ended">게임 종료</button></div>
+    <iframe src="/lineup" title="라인업"></iframe>
+  </section>
+</div>
+
+<div class="nav"><button id="prev">◀ 이전</button><button id="next">다음 ▶</button></div>
+
+<script src="/config.js"></script>
+<script src="/xmas-deck-sdk.js"></script>
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  let i = 0;
+  const go = (n) => { i = Math.max(0, Math.min(slides.length - 1, n)); slides.forEach((s, k) => s.classList.toggle('on', k === i)); };
+  document.getElementById('prev').onclick = () => go(i - 1);
+  document.getElementById('next').onclick = () => go(i + 1);
+  addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.key === 'ArrowRight') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); });
+  const fit = () => { const s = Math.min(innerWidth / 1600, innerHeight / 900) * 0.96; slides.forEach((el) => { el.style.transform = `scale(${s})`; }); };
+  addEventListener('resize', fit); fit();
+
+  document.getElementById('keyBtn').onclick = () => {
+    const key = document.getElementById('keyInput').value.trim();
+    if (!key) return;
+    XmasDeck.init({ apiBase: window.XMAS_CONFIG.API_BASE, key });
+    document.getElementById('keyBox').remove();
+  };
+  document.getElementById('keyInput').onkeydown = (e) => { if (e.key === 'Enter') document.getElementById('keyBtn').click(); };
+</script>
+</body>
+</html>
