@@ -572,7 +572,7 @@ async function handleSubmitHideout(request, env, ctx, url) {
     AND EXISTS (SELECT 1 FROM answers WHERE round = ?1 AND opened_at IS NOT NULL AND locked_at IS NULL)
     AND ?2 = ?2`;
   const res = await insertRankedCorrect(env, {
-    teamId: team.id, round: 'hideout', itemKey: 'main', raw: null, note,
+    teamId: team.id, round: 'hideout', itemKey: 'main', raw: '', note,
     rankPointsJson: JSON.stringify(state.scoring.hideout || []),
     requireOpenOf: { round: 'santa', itemKey: 'main', custom },
   });
@@ -807,7 +807,8 @@ async function handleControl(request, env, ctx, role) {
     }
     case 'revokeAllTokens': {
       if (body.confirm !== 'REVOKE') throw new HttpError(400, 'CONFIRM', 'confirm: "REVOKE" 가 필요합니다.');
-      await db.prepare('UPDATE teams SET token_hash = NULL').run();
+      // token_hash 는 NOT NULL·UNIQUE → 추측 불가능한 무효 값으로 교체
+      await db.prepare(`UPDATE teams SET token_hash = 'revoked-' || id || '-' || lower(hex(randomblob(16)))`).run();
       return json({ ok: true, note: '모든 팀 링크가 무효화되었습니다. (행사 종료용)' });
     }
     case 'resetGame': {
@@ -894,7 +895,8 @@ async function handleScore(request, env, url, role) {
   const teamIds = Array.isArray(body.team_ids) ? body.team_ids : [body.team_id];
   const delta = Math.trunc(Number(body.delta));
   if (!Number.isFinite(delta) || delta === 0) throw new HttpError(400, 'BAD_DELTA', 'delta 가 올바르지 않습니다.');
-  const category = ['icebreaking', 'bonus', 'manual'].includes(body.category) ? body.category : 'manual';
+  // 원격 스키마 CHECK: icebreaking | bonus | fix
+  const category = ['icebreaking', 'bonus', 'fix'].includes(body.category) ? body.category : 'fix';
   const reason = cleanText(body.reason, 100);
   const ts = now();
   const stmts = teamIds.map(Number).filter((id) => id >= 1 && id <= 6).map((id) =>

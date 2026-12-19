@@ -292,7 +292,7 @@ $('trigger').onclick = () => act(() => control({ action: 'triggerSleigh', roundL
 $('adjBtn').onclick = () => {
   const delta = Number($('adjDelta').value);
   if (!delta) return toast('점수를 입력하세요');
-  act(() => A('/api/admin/score', { method: 'POST', body: { team_id: +$('adjTeam').value, delta, category: 'manual', reason: $('adjReason').value.trim() } }), '보정 기록').then(() => { $('adjDelta').value = ''; $('adjReason').value = ''; });
+  act(() => A('/api/admin/score', { method: 'POST', body: { team_id: +$('adjTeam').value, delta, category: 'fix', reason: $('adjReason').value.trim() } }), '보정 기록').then(() => { $('adjDelta').value = ''; $('adjReason').value = ''; });
 };
 setInterval(() => {
   const c = D && countdown(D.state.deadlineAt, offset);

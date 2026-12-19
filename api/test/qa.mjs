@@ -135,10 +135,23 @@ async function main() {
   const trig2 = await control({ action: 'triggerSleigh', roundLabel: '다음' });
   ok(trig2.data.snapshot.teams.find((x) => x.id === 3).prev === t3.score, '다음 트리거 시 prev = 직전 score');
 
+  console.log('\n[추가] 운영 기능');
+  const fix = await call('/api/admin/score', { method: 'POST', key: ADMIN, body: { team_id: 1, delta: -5, category: 'fix', reason: '오채점 보정' } });
+  ok(fix.status === 200, '수동 보정(fix) 기록');
+  const anyCat = await call('/api/admin/score', { method: 'POST', key: ADMIN, body: { team_id: 1, delta: 3, category: 'manual' } });
+  ok(anyCat.status === 200, '알 수 없는 category → fix 로 저장');
+
   console.log('\n[QA ④] NOTION_TOKEN 미설정 상태에서 전체 흐름 무중단');
   ok(fail === 0, '위 모든 흐름이 노션 없이 성공');
 
   await reset();
+  if (process.env.TEST_REVOKE === '1') {
+    const rv = await control({ action: 'revokeAllTokens', confirm: 'REVOKE' });
+    ok(rv.status === 200, '모든 팀 링크 무효화');
+    ok((await call('/api/team/state', { t: tokens[0] })).status === 401, '무효화 후 기존 링크 → 401');
+    const rot = await control({ action: 'rotateToken', team_id: 1 });
+    ok(rot.status === 200 && (await call('/api/team/state', { t: rot.data.token })).status === 200, '재발급 링크로 다시 접속');
+  }
   console.log(`\n결과: ${pass} 통과 / ${fail} 실패\n`);
   process.exit(fail ? 1 : 0);
 }
