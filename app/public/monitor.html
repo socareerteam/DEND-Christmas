@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>리허설 모니터</title>
+<style>
+  /* 리허설용: 팀 화면(왼쪽)과 운영 콘솔(오른쪽)을 한 화면에 나란히.
+     /monitor?t=<팀토큰>            → 팀 1개 + 운영 콘솔
+     /monitor?t=<토큰1>,<토큰2>      → 팀 여러 개 + 운영 콘솔 (최대 3개 권장)  */
+  html, body { margin: 0; height: 100%; background: #1d2520; font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif; }
+  .wrap { display: flex; height: 100%; gap: 6px; padding: 6px; box-sizing: border-box; }
+  .pane { display: flex; flex-direction: column; background: #f7f5f0; border-radius: 10px; overflow: hidden; min-width: 0; }
+  .pane.team { flex: 0 0 420px; }
+  .pane.admin { flex: 1; }
+  .bar { background: #2a332e; color: #fff; font-size: 13px; font-weight: 700; padding: 6px 12px; display: flex; justify-content: space-between; align-items: center; }
+  .bar button { background: #3b4640; color: #fff; border: 0; border-radius: 6px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  iframe { flex: 1; border: 0; width: 100%; background: #f7f5f0; }
+  .empty { color: #fff; padding: 40px; line-height: 1.7; }
+  .empty code { background: #2a332e; padding: 2px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap"></div>
+<script>
+  const tokens = (new URLSearchParams(location.search).get('t') || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 6);
+  const wrap = document.getElementById('wrap');
+  const pane = (cls, label, src) => {
+    const el = document.createElement('div');
+    el.className = 'pane ' + cls;
+    el.innerHTML = `<div class="bar"><span>${label}</span><button type="button">새로고침</button></div><iframe src="${src}" title="${label}"></iframe>`;
+    el.querySelector('button').onclick = () => { const f = el.querySelector('iframe'); f.src = f.src; };
+    return el;
+  };
+  if (!tokens.length) {
+    wrap.innerHTML = '<div class="empty">팀 토큰이 필요합니다.<br>예: <code>/monitor?t=팀토큰</code> · 여러 팀: <code>/monitor?t=토큰1,토큰2</code></div>';
+  } else {
+    tokens.forEach((t, i) => wrap.appendChild(pane('team', `팀 화면 ${tokens.length > 1 ? i + 1 : ''} · /team`, `/team?t=${encodeURIComponent(t)}`)));
+    wrap.appendChild(pane('admin', '운영 콘솔 · /admin', '/admin'));
+  }
+</script>
+</body>
+</html>

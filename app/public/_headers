@@ -20,3 +20,9 @@
 # 금요일 썰매 레이어 교체가 바로 보이도록 짧은 캐시
 /assets/sleigh/*
   Cache-Control: public, max-age=60, must-revalidate
+
+# 리허설 모니터 (팀 토큰이 주소에 들어감)
+/monitor*
+  ! Content-Security-Policy
+  Content-Security-Policy: frame-ancestors 'self'
+  X-Robots-Tag: noindex
