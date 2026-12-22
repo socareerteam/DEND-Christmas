@@ -13,7 +13,7 @@
   body.tv .stage { border-radius: 0; }
   #bg, #bgFallback { position: absolute; inset: 0; width: 100%; height: 100%; }
   #bg { object-fit: cover; }
-  .team { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  .team { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .team .inner { position: relative; transform: translate(-50%, -100%); }
   .team .sleigh-holder { position: absolute; inset: 0; pointer-events: none; }
   .team .sleigh { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -22,7 +22,7 @@
   .avatar { position: absolute; border-radius: 50%; overflow: hidden; transform: translate(-50%, -50%); background: #fbf4e6; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
   .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .avatar.behind { box-shadow: none; border: 0; z-index: 1; }
-  .avatar.behind img { object-position: center 46%; transform: scale(1.12); }
+  .avatar.behind img { width: 112%; height: 112%; margin: -5% 0 0 -6%; object-position: center 46%; }
   .avatar.behind svg { width: 100%; height: 100%; display: block; }
   .avatar.ph { display: flex; align-items: center; justify-content: center; font-weight: 900; color: #fff; font-size: 18px; }
   .tag { position: absolute; left: 50%; bottom: -36px; transform: translateX(-50%); background: rgba(255,255,255,.95); color: #2b1d14; border: 2px solid rgba(90,59,40,.18); border-radius: 999px; padding: 4px 16px; font-weight: 900; font-size: 25px; white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,.18); z-index: 5; display: inline-flex; align-items: center; gap: 7px; }
@@ -443,12 +443,20 @@ function showWinner() {
   launchConfetti();
 }
 
+function scoreToProgress(score, max) {
+  const s = Math.max(0, Number(score) || 0);
+  if (s <= 0 || max <= 0) return 0;
+  const ratio = Math.min(1, s / max);
+  const exp = typeof CFG.progressCurve === 'number' && CFG.progressCurve > 0 ? CFG.progressCurve : 1;
+  return Math.pow(ratio, exp);
+}
+
 function targetProgress(t, max, top) {
   if (FINALE && top > 0) {
     if (t.score >= top) return 1.11;
     return (t.score / top) * 0.92;
   }
-  return t.score / max;
+  return scoreToProgress(t.score, max);
 }
 
 function setTag(t, score) {
@@ -490,7 +498,7 @@ function run() {
     const e = ease(k);
     for (const t of snap.teams) {
       const fromScore = START_FROM_LINE ? 0 : t.prev;
-      const fromP = START_FROM_LINE ? 0 : (FINALE && top > 0 ? (t.prev / top) * 0.93 : t.prev / max);
+      const fromP = START_FROM_LINE ? 0 : (FINALE && top > 0 ? (t.prev / top) * 0.93 : scoreToProgress(t.prev, max));
       const toP = targetProgress(t, max, top);
       const p = lerp(fromP, toP, e);
       const bob = Math.sin(k * Math.PI * 10 + t.id) * 5 * (1 - k) * (t.score !== fromScore ? 1 : 0);

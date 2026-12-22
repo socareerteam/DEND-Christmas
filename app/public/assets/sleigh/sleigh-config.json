@@ -8,12 +8,13 @@
     "startY": 0.84,
     "laneStartY": [0.81, 0.84, 0.86, 0.86, 0.84, 0.81],
     "horizonY": 0.315,
-    "minScale": 0.29,
-    "maxScale": 0.72,
+    "minScale": 0.32,
+    "maxScale": 0.74,
     "vanishX": 0.5,
     "convergence": 0.43
   },
-  "scoreMax": 200,
+  "scoreMax": 180,
+  "progressCurve": 0.62,
   "scoreMaxMin": 100,
   "autoHeadroom": 1.12,
   "lanes": [
