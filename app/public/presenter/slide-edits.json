@@ -535,21 +535,11 @@
         {
           "id": "cs-mxvyxwau",
           "type": "sticker",
-          "x": 622,
+          "x": 632,
           "y": 648,
           "src": "./assets/uploads/1797778574307_sleigh-5-face.png",
           "height": 180,
           "scale": 0.73,
-          "rot": 0
-        },
-        {
-          "id": "cs-mxvyyhna",
-          "type": "sticker",
-          "x": 728,
-          "y": 647,
-          "src": "./assets/uploads/1797778600670_sleigh-6-face.png",
-          "height": 180,
-          "scale": 0.7,
           "rot": 0
         }
       ]

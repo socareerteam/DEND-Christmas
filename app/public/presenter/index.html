@@ -503,6 +503,17 @@
     display: block;
   }
   .img-slot.contain img { object-fit: contain; padding: 16px; }
+  .img-slot.light-card.has-img {
+    background: #ffffff;
+    border: 2px solid rgba(235, 229, 214, 0.45);
+    box-shadow: 0 10px 28px rgba(15, 10, 8, 0.28);
+  }
+  .img-slot.light-card.contain img { padding: 24px 36px; }
+  .img-slot.tight-dark.has-img {
+    background: #0b1322;
+    border: 2px solid rgba(230, 184, 92, 0.34);
+  }
+  .img-slot.tight-dark.contain img { padding: 0; object-fit: contain; }
   .img-slot-badge {
     display: inline-flex;
     align-items: center;
@@ -3391,7 +3402,7 @@
               <div class="poster-sub-lines">
                 <div class="poster-sub-row"><b>TIME:</b><span>${esc(DATA.event.dateText)}</span></div>
                 <div class="poster-sub-row"><b>PLACE:</b><span>${esc(DATA.event.venue)}</span></div>
-                <div class="poster-sub-row"><b>CREW:</b><span>DEND 루돌프 수색대 6개 팀</span></div>
+                <div class="poster-sub-row"><b>CREW:</b><span>DEND 루돌프 수색대 5개 팀</span></div>
               </div>
             </div>
             <div class="poster-parade-strip" style="gap:34px">
@@ -3423,7 +3434,7 @@
           <div class="meta-row">
             <span class="meta-pill">📅 ${esc(DATA.event.dateText)}</span>
             <span class="meta-pill">📍 ${esc(DATA.event.venue)}</span>
-            <span class="meta-pill">🦌 6개 썰매 팀 · 루돌프 수색대</span>
+            <span class="meta-pill">🦌 5개 썰매 팀 · 루돌프 수색대</span>
           </div>
         </div>
       `
@@ -3832,7 +3843,7 @@
               ${imgSlotHtml(DATA.images.reindeerVillage, '순록 마을 이미지 공간', 'slides-data.js → images.reindeerVillage')}
             </div>
             <div class="card" style="padding:18px 24px;flex-direction:row;align-items:center;justify-content:space-between">
-              <span style="font-size:18px;font-weight:700;color:var(--taste-paper-text)">각 문항 종료 후 정답과 6팀 정오(✅/❌)가 동시 공개됩니다</span>
+              <span style="font-size:18px;font-weight:700;color:var(--taste-paper-text)">각 문항 종료 후 정답과 5팀 정오(✅/❌)가 동시 공개됩니다</span>
               <button class="btn primary" type="button" data-sdk-round="reindeer">🦌 1R 시작</button>
             </div>
           </div>
@@ -3901,7 +3912,7 @@
                 ${choicesHtml}
               </div>
               <div style="flex:1;min-height:0">
-                ${imgSlotHtml(q.image, q.imageLabel || `${q.number} 이미지 공간`, `slides-data.js → quizzes[${qIdx}].image`, 'contain')}
+                ${imgSlotHtml(q.image, q.imageLabel || `${q.number} 이미지 공간`, `slides-data.js → quizzes[${qIdx}].image`, q.imageClass || 'contain')}
               </div>
             `
             : `
@@ -3964,7 +3975,7 @@
                   </div>
                 </div>
                 <div class="board-wrap" id="board-${q.slide}">
-                  <div class="board-placeholder">마감 &amp; 정답 공개를 누르면 6개 팀의 제출 답안과 ✅ / ❌ 결과가 여기에 동시에 나타납니다.</div>
+                  <div class="board-placeholder">마감 &amp; 정답 공개를 누르면 5개 팀의 제출 답안과 ✅ / ❌ 결과가 여기에 동시에 나타납니다.</div>
                 </div>
               </div>
             </div>
@@ -4077,10 +4088,10 @@
             <div class="card cream r2-play-card">
               <h2>📋 플레이 방법 (제한 시간 20분)</h2>
               <ul class="bullet-list">
-                <li><span class="bullet-num">1</span><span><b>현장 증거 수집</b> — 행사장 곳곳에 숨겨진 <b>우리 팀 색깔 봉투</b>와 QR 단서를 확보해요</span></li>
+                <li><span class="bullet-num">1</span><span><b>현장 증거 수집</b> — 행사장 곳곳에 숨겨진 <b>우리 팀 번호 봉투</b>와 QR 단서를 확보해요</span></li>
                 <li><span class="bullet-num">2</span><span><b>팀 테이블 추리</b> — 모든 단서를 조합해 깔깔이의 다음 행선지/계획을 추리해요</span></li>
                 <li><span class="bullet-num">3</span><span><b>즉시 재제출 가능</b> — 팀 답안 창에 제출! 오답이면 바로 다시 도전할 수 있어요</span></li>
-                <li><span class="bullet-num">4</span><span><b>선착순 차등 점수</b> — 1등 40점 → 35 → 30 → 25 → 20 → 6등 15점</span></li>
+                <li><span class="bullet-num">4</span><span><b>선착순 차등 점수</b> — 1등 40점 → 35 → 30 → 25 → 5등 20점</span></li>
               </ul>
             </div>
           </div>
@@ -4196,7 +4207,7 @@
               </div>
             </div>
             <div class="board-wrap" id="board-23">
-              <div class="board-placeholder">마감 &amp; 정답 공개를 누르면 2R 정답과 6개 팀의 추리 결과(✅ / ❌)가 동시에 표시됩니다.</div>
+              <div class="board-placeholder">마감 &amp; 정답 공개를 누르면 2R 정답과 5개 팀의 추리 결과(✅ / ❌)가 동시에 표시됩니다.</div>
             </div>
           </div>
         </div>
@@ -4260,7 +4271,7 @@
                 <li><span class="bullet-num">1</span><span><b>다섯 집 병렬 분담</b> — 과자집 · 썰매 주차장 · 대형 트리 · 호두까기 인형 · 스크루지 영감 중 난이도별 1인 1집 선택!</span></li>
                 <li><span class="bullet-num">2</span><span><b>서로 돕기 OK</b> — 본인 집을 먼저 끝낸 루돌프는 다른 팀원의 집에 들어가 함께 해결해요</span></li>
                 <li><span class="bullet-num">3</span><span><b>정답 제출 → 은신처 도착</b> — 3R 최종 정답을 맞히면 은신처 제출 버튼이 열립니다</span></li>
-                <li><span class="bullet-num">4</span><span><b>최종 선착순 점수</b> — 1등 100점 → 90 → 80 → 70 → 60 → 60점 (역전 가능!)</span></li>
+                <li><span class="bullet-num">4</span><span><b>최종 선착순 점수</b> — 1등 100점 → 90 → 80 → 70 → 60점 (역전 가능!)</span></li>
               </ul>
             </div>
           </div>
@@ -4342,7 +4353,7 @@
               </div>
             </div>
             <div class="board-wrap" id="board-26">
-              <div class="board-placeholder">마감 &amp; 정답 공개를 누르면 3R 정답과 6개 팀의 최종 결과(✅ / ❌)가 동시에 표시됩니다.</div>
+              <div class="board-placeholder">마감 &amp; 정답 공개를 누르면 3R 정답과 5개 팀의 최종 결과(✅ / ❌)가 동시에 표시됩니다.</div>
             </div>
           </div>
         </div>
@@ -4414,7 +4425,7 @@
             </div>
             <div class="tally-kicker">FINAL SCORE CALCULATION</div>
             <h1 class="tally-title">최종 점수 집계 중입니다!</h1>
-            <p class="tally-sub">6개 썰매 팀의 모든 점수와 6가지 히든 미션 수상자를 집계하고 있어요.<br>잠시만 숨을 고르며 두근두근 시상식을 기다려 주세요 🎄</p>
+            <p class="tally-sub">5개 썰매 팀의 모든 점수와 6가지 히든 미션 수상자를 집계하고 있어요.<br>잠시만 숨을 고르며 두근두근 시상식을 기다려 주세요 🎄</p>
             <div class="tally-timer-bar">
               <span class="tally-timer-label">시상식 준비</span>
               <span class="timer-digits" id="tdigit-tally">05:00</span>

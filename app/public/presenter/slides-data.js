@@ -102,8 +102,9 @@ window.DEND_PRESENTER_DATA = {
       highlight: "",
       highlightStyle: "",
       hasImageSlot: true,
-      image: "",
-      imageLabel: "Q.4 노션 기능 이미지 공간 (노션 콘텐츠 준비 페이지 이미지 삽입)",
+      image: "./assets/quiz-q4-synced-block.png",
+      imageClass: "contain light-card",
+      imageLabel: "Q.4 노션 기능 이미지 (동기화 블록)",
       choices: []
     },
     {
@@ -159,8 +160,9 @@ window.DEND_PRESENTER_DATA = {
       highlight: "",
       highlightStyle: "",
       hasImageSlot: true,
-      image: "",
-      imageLabel: "Q.7 노션 기능 이미지 공간 (노션 콘텐츠 준비 페이지 이미지 삽입)",
+      image: "./assets/quiz-q7-inline-equation.png",
+      imageClass: "contain light-card",
+      imageLabel: "Q.7 노션 기능 이미지 (인라인 수학 공식)",
       choices: []
     },
     {
@@ -241,8 +243,9 @@ window.DEND_PRESENTER_DATA = {
       highlight: "다음 목적지 → ○○○ ○○",
       highlightStyle: "clue",
       hasImageSlot: true,
-      image: "",
-      imageLabel: "Q.11 깔깔이의 흔적 사진 이미지 공간 (노션 콘텐츠 준비 페이지 이미지 삽입)",
+      image: "./assets/quiz-q11-aurora-hill.jpg",
+      imageClass: "contain tight-dark",
+      imageLabel: "Q.11 깔깔이의 흔적 사진 (오로라 언덕)",
       choices: []
     }
   ],
