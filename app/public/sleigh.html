@@ -127,7 +127,7 @@
   <svg id="bgFallback" viewBox="0 0 1600 900" preserveAspectRatio="none"></svg>
   <img id="bg" alt="" style="display:none">
   <div id="teams"></div>
-  <div class="overlay" style="left:20px"><div class="ov" id="label">🛷 썰매 현황</div></div>
+  <div class="overlay" style="left:20px"><div class="ov" id="label">🛷 루돌프 수색대 대기중</div></div>
   <div class="overlay" style="right:20px"><div class="ov dark" id="dirHint">⬇ 점수 ↑ = 앞으로 전진</div></div>
   <div class="chips" id="chips"></div>
   <div class="winner-overlay" id="winnerOverlay">
@@ -463,10 +463,20 @@ function setTag(t, score) {
   teamEls[t.id].tag.innerHTML = `<i style="background:${esc(t.color)}"></i>${esc(t.name)} ${score}점`;
 }
 
+const STANDBY_LABEL = '루돌프 수색대 대기중';
+
+function isWaitingSnap(s) {
+  return !s || !s.version || !s.teams || s.teams.every((t) => (Number(t.score) || 0) <= 0);
+}
+
+function currentLabel(s) {
+  return isWaitingSnap(s) ? STANDBY_LABEL : (s.roundLabel || '썰매 현황');
+}
+
 function renderStandby() {
   hideWinner();
   snap.teams.forEach((t) => { place(t.id, 0); setTag(t, 0); });
-  document.getElementById('label').textContent = '🛷 출발 대기';
+  document.getElementById('label').textContent = `🛷 ${STANDBY_LABEL}`;
   document.getElementById('chips').innerHTML = snap.teams.map((t) =>
     `<div class="chip"><i style="background:${esc(t.color)}"></i>🚩${esc(t.name)} <span class="sc">0</span></div>`).join('');
 }
@@ -479,9 +489,10 @@ function renderStatic() {
   renderChips();
 }
 function renderChips() {
-  document.getElementById('label').textContent = `🛷 ${snap.roundLabel || '썰매 현황'}`;
+  const waiting = isWaitingSnap(snap);
+  document.getElementById('label').textContent = `🛷 ${currentLabel(snap)}`;
   document.getElementById('chips').innerHTML = snap.teams.map((t) =>
-    `<div class="chip"><i style="background:${esc(t.color)}"></i>🚩${esc(t.name)} <span class="sc">${t.score}</span>${t.rank && snap.version ? `<span class="rk">${t.rank}위</span>` : ''}</div>`).join('');
+    `<div class="chip"><i style="background:${esc(t.color)}"></i>🚩${esc(t.name)} <span class="sc">${t.score}</span>${!waiting && t.rank && snap.version ? `<span class="rk">${t.rank}위</span>` : ''}</div>`).join('');
 }
 
 function run() {
@@ -492,7 +503,7 @@ function run() {
   const dur = CFG.durationMs || 4200;
   if (START_FROM_LINE) snap.teams.forEach((t) => { place(t.id, 0); setTag(t, 0); });
   const start = performance.now() + (START_FROM_LINE ? (CFG.startDelayMs ?? 800) : 0);
-  document.getElementById('label').textContent = `🛷 ${snap.roundLabel || '썰매 현황'}`;
+  document.getElementById('label').textContent = `🛷 ${currentLabel(snap)}`;
   const frame = (now) => {
     const k = Math.max(0, Math.min(1, (now - start) / dur));
     const e = ease(k);

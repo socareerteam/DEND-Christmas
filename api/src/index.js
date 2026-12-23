@@ -707,7 +707,7 @@ async function handleSnapshot(env) {
       .prepare('SELECT id, name, sleigh_color, avatars_json FROM teams ORDER BY id').all();
     snap = {
       version: 0,
-      roundLabel: '출발 대기',
+      roundLabel: '루돌프 수색대 대기중',
       triggeredAt: null,
       teams: results.map((t) => ({
         id: t.id, name: t.name, color: t.sleigh_color, prev: 0, score: 0, rank: null,
