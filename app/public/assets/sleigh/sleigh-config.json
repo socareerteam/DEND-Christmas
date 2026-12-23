@@ -79,7 +79,7 @@
       "width": 266,
       "height": 345,
       "anchorX": 0.44,
-      "avatars": ["/assets/sleigh/avatars/t2-1.png", "", "/assets/sleigh/avatars/t2-3.png", "/assets/sleigh/avatars/t2-4.png", "/assets/sleigh/avatars/t2-5.png"],
+      "avatars": ["/assets/sleigh/avatars/t2-1.png", "/assets/sleigh/avatars/t2-2.png", "/assets/sleigh/avatars/t2-3.png", "/assets/sleigh/avatars/t2-4.png", "/assets/sleigh/avatars/t2-5.png"],
       "avatarSlots": [
         { "x": 0.4067, "y": 0.2323, "w": 0.1562, "h": 0.1235 },
         { "x": 0.7941, "y": 0.1788, "w": 0.1523, "h": 0.1145 },
